@@ -277,6 +277,46 @@
   z-index: -1;
 }
 
+/* Pin bulat polos untuk magnitudo kecil dan sedang (pin lengkap untuk M >= 7) */
+.earthquake-map-pin .pin-dot {
+  border-radius: 50%;
+  background-color: #dc2626;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.4), 0 0 0 2px #ffffff;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.earthquake-map-pin--small .pin-dot {
+  width: 10px;
+  height: 10px;
+}
+
+.earthquake-map-pin--medium .pin-dot {
+  width: 20px;
+  height: 20px;
+}
+
+.earthquake-map-pin:hover .pin-dot {
+  transform: scale(1.15);
+}
+
+.earthquake-map-pin--small.has-pulse .pin-pulse {
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  margin-left: -6px;
+}
+
+.earthquake-map-pin--medium.has-pulse .pin-pulse {
+  top: 10px;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  margin-left: -11px;
+}
+
 /* Teks kecil magnitudo di bawah titik lokasi gempa */
 .earthquake-map-pin .earthquake-mag-label {
   margin-top: 3px;
