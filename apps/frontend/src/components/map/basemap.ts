@@ -9,7 +9,7 @@ export const BASEMAP_CACHE = "sigap-basemap";
 const MANIFEST_URL = "/maps/manifest.json";
 
 export interface BasemapLayer {
-  name: "indonesia" | "pangandaran";
+  name: "regional" | "indonesia" | "pangandaran";
   file: string;
   /** [minLon, minLat, maxLon, maxLat] */
   bbox: [number, number, number, number];
@@ -97,7 +97,7 @@ const isSaveDataEnabled = (): boolean =>
 /**
  * Menyimpan file detail Pangandaran versi terbaru secara utuh di cache agar peta evakuasi
  * tampil saat offline, lalu menghapus file lain (versi lama atau varian lain). Lapisan
- * Indonesia tidak disimpan; peta gempa memuatnya online. Permintaan potongan (range)
+ * regional dan Indonesia tidak disimpan; peta gempa memuatnya online. Permintaan potongan (range)
  * dari protomaps-leaflet kemudian dilayani service worker dari salinan utuh ini.
  */
 export const cacheBasemapForOffline = async (): Promise<void> => {

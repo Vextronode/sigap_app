@@ -3,10 +3,12 @@
 #
 # Hanya potongan wilayah yang diunduh (HTTP range request), bukan file dunia.
 # Hasil:
+#   <OUT_DIR>/regional-<versi>.pmtiles    India sampai Pasifik barat termasuk Australia, zoom 0-4
+#                                     (peta gempa saat zoom jauh, ADR-053)
 #   <OUT_DIR>/indonesia-<versi>.pmtiles   seluruh Indonesia, zoom 0-8 (konteks peta gempa)
 #   <OUT_DIR>/pangandaran-z<N>-<versi>.pmtiles  Kabupaten Pangandaran, zoom 0-N (peta evakuasi);
 #                                     zoom 15 memuat bangunan dan tempat bernama
-#   <OUT_DIR>/manifest.json               versi, nama file, ukuran, dan sha256
+#   <OUT_DIR>/manifest.json               versi, nama file, ukuran, sha256, dan sumber tiap file
 #
 # Pemakaian:
 #   bash scripts/maps/build-basemap.sh [TANGGAL_BUILD] [OUT_DIR]
@@ -22,6 +24,8 @@ OUT_DIR="${2:-apps/frontend/public/maps}"
 SOURCE_URL="https://build.protomaps.com/${SOURCE_DATE}.pmtiles"
 
 # minLon,minLat,maxLon,maxLat
+REGIONAL_BBOX="60,-50,180,45"
+REGIONAL_MAXZOOM=4
 INDONESIA_BBOX="94.9,-11.2,141.1,6.2"
 INDONESIA_MAXZOOM=8
 PANGANDARAN_BBOX="108.30,-7.90,108.90,-7.45"
@@ -32,14 +36,18 @@ PANGANDARAN_MAXZOOMS="${PANGANDARAN_MAXZOOMS:-15}"
 command -v pmtiles >/dev/null || { echo "CLI pmtiles tidak ditemukan" >&2; exit 1; }
 
 VERSION="${SOURCE_DATE}"
+REGIONAL_FILE="regional-${VERSION}.pmtiles"
 INDONESIA_FILE="indonesia-${VERSION}.pmtiles"
 
 mkdir -p "$OUT_DIR"
 
 echo "Sumber: $SOURCE_URL"
+pmtiles extract "$SOURCE_URL" "$OUT_DIR/$REGIONAL_FILE" \
+  --bbox="$REGIONAL_BBOX" --maxzoom="$REGIONAL_MAXZOOM"
 pmtiles extract "$SOURCE_URL" "$OUT_DIR/$INDONESIA_FILE" \
   --bbox="$INDONESIA_BBOX" --maxzoom="$INDONESIA_MAXZOOM"
-LAYER_ARGS=(indonesia "$INDONESIA_FILE" "$INDONESIA_BBOX" "$INDONESIA_MAXZOOM")
+LAYER_ARGS=(regional "$REGIONAL_FILE" "$REGIONAL_BBOX" "$REGIONAL_MAXZOOM")
+LAYER_ARGS+=(indonesia "$INDONESIA_FILE" "$INDONESIA_BBOX" "$INDONESIA_MAXZOOM")
 for zoom in $PANGANDARAN_MAXZOOMS; do
   [[ "$zoom" =~ ^[0-9]+$ ]] || { echo "PANGANDARAN_MAXZOOMS harus angka" >&2; exit 1; }
   file="pangandaran-z${zoom}-${VERSION}.pmtiles"
@@ -65,6 +73,7 @@ for i in range(0, len(rest), 4):
         "maxzoom": int(maxzoom),
         "bytes": os.path.getsize(path),
         "sha256": digest,
+        "source": source,
     })
 
 manifest = {"version": version, "source": source, "layers": layers}
