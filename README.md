@@ -153,6 +153,7 @@ Peta dasar (PMTiles dari data OpenStreetMap) diperbarui beberapa bulan sekali, a
    ```bash
    bash scripts/maps/build-basemap.sh <YYYYMMDD>
    ```
+   Build harian lama dihapus dari server Protomaps; gunakan tanggal beberapa hari terakhir.
 2. Hapus file `.pmtiles` versi lama di `apps/frontend/public/maps/`, lalu pastikan file baru cocok dengan manifest:
    ```bash
    node scripts/maps/verify-basemap.mjs
