@@ -391,6 +391,10 @@ export const EarthquakeDistributionMap: React.FC = () => {
           scrollWheelZoom={false}
           touchZoom={true}
           style={{ height: "100%", width: "100%", zIndex: 0 }}
+          // Batas eksplisit: tanpa ini Leaflet memakai minZoom lapisan yang terpasang, sehingga
+          // saat lapisan peta dasar dipasang ulang (ganti tema atau mode satelit) peta dipaksa
+          // zoom ke batas lapisan detail.
+          minZoom={0}
           maxZoom={18}
         >
           <BaseMapLayers coverage="national" mode={mapType} onSatelliteError={onSatelliteError} />
