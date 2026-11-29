@@ -114,6 +114,8 @@ bool wifiReady() {
 
 // Mengirim request ke backend; mengembalikan kode HTTP (negatif bila gagal tersambung).
 int sendRequest(const char* method, const String& path, const String& body, String& response) {
+  // Batas watchdog berlaku per request, bukan per putaran loop yang bisa berisi tiga request.
+  esp_task_wdt_reset();
   const String url = String(SIGAP_BASE_URL) + path;
   const bool tls = url.startsWith("https://");
 
@@ -218,6 +220,7 @@ void setup() {
   startWatchdog();
 
   secureClient.setCACert(ROOT_CA_PEM);
+  secureClient.setHandshakeTimeout(HTTP_HANDSHAKE_TIMEOUT_S);
   updateIndicator(currentLevel, true);
   startRadio();
   connectWifi();
