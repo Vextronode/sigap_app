@@ -141,6 +141,7 @@ Prasyarat: Docker Engine dengan Docker Compose ≥ 2.20, git, dan curl.
 | `seed` | Isi data awal yang belum ada (role, permission, akun admin, data inti desa); opsi `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_SAMPLE_DATA` |
 | `health` / `smoke` | Cek `/api/healthz` dan `/api/readyz` / smoke test endpoint publik dan halaman SPA |
 | `backup [label]` / `restore <file.dump>` | `pg_dump` ke `deploy/backups/` (+ checksum) / restore dengan verifikasi checksum |
+| `clear-history` | Kosongkan riwayat alert dan log notifikasi serta perangkat lama `ESP32-01`, misalnya sebelum launch (dengan konfirmasi; backend dan web di-restart lalu smoke test) |
 | `shell <service>` / `reset` | Shell ke container / hapus stack beserta volume DB (dengan konfirmasi) |
 
 Bantuan lengkap: `bash deploy/sigap.sh help`.
