@@ -28,12 +28,14 @@ constexpr uint32_t HEARTBEAT_INTERVAL_MS = 60000;
 // (sekitar 45 detik, sama dengan batas offline backend).
 constexpr uint8_t UNKNOWN_AFTER_FAILED_POLLS = 3;
 
-// Batas waktu jaringan; jumlah keduanya di bawah interval poll.
+// Batas waktu jaringan per request: sambung, jabat tangan TLS, dan baca respons.
 constexpr uint32_t HTTP_CONNECT_TIMEOUT_MS = 5000;
+constexpr uint32_t HTTP_HANDSHAKE_TIMEOUT_S = 10;
 constexpr uint32_t HTTP_READ_TIMEOUT_MS = 5000;
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
 
-// Perangkat restart bila Wi-Fi tidak kembali selama ini, atau loop macet melewati watchdog.
+// Perangkat restart bila Wi-Fi tidak kembali selama ini, atau satu request macet melewati
+// watchdog (watchdog di-reset sebelum setiap request).
 constexpr uint32_t WIFI_RESTART_AFTER_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t WATCHDOG_TIMEOUT_MS = 60000;
 

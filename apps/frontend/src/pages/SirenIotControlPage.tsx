@@ -13,7 +13,7 @@ export default function SirenIotControlPage() {
           Kontrol Sirine & IoT
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Pusat kendali perangkat keras sirine peringatan dini dan sensor telemetri kebencanaan.
+          Pusat kendali perangkat indikator level dan sirine Desa Cibenda.
         </p>
       </div>
 
@@ -25,7 +25,7 @@ export default function SirenIotControlPage() {
 
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100/70 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-700/50 mb-3">
           <Radio size={12} className="animate-pulse" />
-          Integrasi Perangkat Keras Sedang Berjalan
+          Belum Aktif
         </span>
 
         <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white max-w-md">
@@ -33,7 +33,7 @@ export default function SirenIotControlPage() {
         </h3>
 
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mt-2 leading-relaxed">
-          Sistem sedang menunggu penyelarasan protokol komunikasi REST polling dan pengujian fisik aktuator sirine peringatan dini di titik-titik rawan Desa Cibenda.
+          Status koneksi Unit Utama dapat dipantau di dashboard admin. Manajemen perangkat, riwayat aktivasi sirine, dan pemicu sirine dari aplikasi belum tersedia.
         </p>
       </div>
     </div>

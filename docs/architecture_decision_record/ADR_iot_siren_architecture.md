@@ -188,3 +188,33 @@ Roadmap Tahap 2 mencatat kontrak perangkat (autentikasi, endpoint, interval) seb
 - Pemetaan LED dan buzzer per level (ADR-015), pola mode "tidak diketahui", dan tombol fisik pemicu sirine ditetapkan bersama Tim IoT.
 - Sertifikat akar server (GlobalSign Root CA R6, berlaku sampai 2034) tertanam di firmware. Pergantian penerbit sertifikat server memerlukan pembaruan firmware.
 - Rancangan `planned_api` dan FS-06 mengikuti header `x-device-token`, identitas `deviceCode` di body atau query, dan radio nRF24.
+
+---
+
+## ADR-054: Ketahanan Koneksi Unit Utama - Beberapa Sertifikat Akar, Keep-Alive, dan Batas Waktu
+
+### Latar Belakang Keputusan
+Audit firmware setelah ADR-052 menemukan bahwa domain backend SIGAP berada di belakang Cloudflare. Firmware hanya mempercayai satu sertifikat akar (GlobalSign Root CA R6), sehingga pergantian penerbit sertifikat di Cloudflare akan memutus Unit Utama sampai firmware ditulis ulang lewat USB di lokasi. Setiap request juga membuka koneksi TLS baru dengan rantai sertifikat sekitar 6 KB, sehingga poll 15 detik dan heartbeat 60 detik memakai sekitar 1,5 GB data per bulan. Jabat tangan TLS tidak dibatasi waktunya, sedangkan watchdog 60 detik dihitung per putaran loop yang dapat berisi tiga request.
+
+### Alternatif yang Dipertimbangkan
+1. Sertifikat akar: tetap satu akar; beberapa akar dari penerbit yang dipakai server dan Cloudflare; seluruh bundel CA Mozilla; atau tanpa verifikasi sertifikat.
+2. Koneksi: koneksi baru setiap request, atau koneksi dipakai ulang (keep-alive).
+3. Pembaruan firmware jarak jauh (OTA) sekarang, atau setelah uji perangkat.
+
+### Keputusan yang Dipilih
+- Firmware mempercayai empat sertifikat akar: GlobalSign Root CA R6, ISRG Root X1, GTS Root R1, dan GTS Root R4.
+- Satu klien HTTP dipakai ulang untuk semua request (keep-alive).
+- Jabat tangan TLS dibatasi 10 detik, dan watchdog di-reset sebelum setiap request.
+- OTA ditunda sampai Unit Utama lulus uji perangkat (roadmap Tahap 2 Bagian 5).
+
+### Alasan Pemilihan
+- Empat akar mencakup penerbit sertifikat server saat ini dan penerbit sertifikat otomatis Cloudflare, dengan ukuran sekitar 7,6 KB. Bundel CA lengkap jauh lebih besar untuk manfaat yang tidak dibutuhkan, dan tanpa verifikasi berarti token perangkat dapat disadap. GlobalSign Root CA (R1) tidak dipakai karena sudah tidak ada di store CA Mozilla dan GTS Root R1 sudah dipercaya langsung.
+- Unit Utama terhubung ke Wi-Fi desa yang dipakai bersama. Keep-alive menurunkan perkiraan pemakaian data menjadi sekitar 0,3 GB per bulan dan mengurangi beban prosesor dari jabat tangan TLS berulang. Koneksi yang diputus server dibuka ulang pada request berikutnya, dan satu kegagalan tertampung aturan 3 poll gagal (ADR-052).
+- Tanpa batas jabat tangan dan reset per request, perangkat yang tidak macet dapat restart karena tiga request lambat berturut-turut melewati 60 detik.
+- OTA memerlukan endpoint, penyimpanan file firmware, panel admin, dan keputusan tanda tangan firmware; desainnya bergantung pada hasil uji perangkat.
+
+### Dampak Terhadap Sistem
+- Menggantikan poin ADR-052 tentang satu sertifikat akar; poin ADR-052 lainnya tetap berlaku.
+- Penerbit sertifikat server di luar keempat akar tetap memerlukan pembaruan firmware.
+- Selama OTA belum ada, setiap pembaruan firmware ditulis lewat USB di lokasi; firmware sebaiknya ditulis dengan versi terbaru sebelum pemasangan.
+
