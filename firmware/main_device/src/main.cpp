@@ -19,6 +19,9 @@ namespace {
 RF24 radio(RADIO_CE_PIN, RADIO_CSN_PIN);
 WiFiClientSecure secureClient;
 WiFiClient plainClient;
+// Satu klien dipakai untuk semua request agar koneksi TLS tetap terbuka di antaranya
+// (keep-alive, ADR-054); jabat tangan hanya terjadi saat koneksi baru dibuka.
+HTTPClient http;
 
 bool registered = false;
 String currentLevel = "";  // level sah terakhir dari backend, hanya untuk log saat tidak diketahui
@@ -119,9 +122,6 @@ int sendRequest(const char* method, const String& path, const String& body, Stri
   const String url = String(SIGAP_BASE_URL) + path;
   const bool tls = url.startsWith("https://");
 
-  HTTPClient http;
-  http.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
-  http.setTimeout(HTTP_READ_TIMEOUT_MS);
   if (!http.begin(tls ? static_cast<WiFiClient&>(secureClient) : plainClient, url)) return -1;
 
   http.addHeader("x-device-token", DEVICE_TOKEN);
@@ -130,6 +130,8 @@ int sendRequest(const char* method, const String& path, const String& body, Stri
   const int code = http.sendRequest(method, body);
   if (code > 0) response = http.getString();
   else Serial.printf("[http] %s %s gagal: %s\n", method, path.c_str(), HTTPClient::errorToString(code).c_str());
+  // Dengan setReuse, end() membiarkan koneksi terbuka bila server tidak menutupnya;
+  // koneksi yang sudah diputus server dibuka ulang pada request berikutnya.
   http.end();
   return code;
 }
@@ -221,6 +223,9 @@ void setup() {
 
   secureClient.setCACert(ROOT_CA_PEM);
   secureClient.setHandshakeTimeout(HTTP_HANDSHAKE_TIMEOUT_S);
+  http.setReuse(true);
+  http.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
+  http.setTimeout(HTTP_READ_TIMEOUT_MS);
   updateIndicator(currentLevel, true);
   startRadio();
   connectWifi();
