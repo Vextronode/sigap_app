@@ -19,7 +19,7 @@
 | Area 4 - Integrasi SID | Notifikasi SIGAP ke SID dan pengumuman SID ke SIGAP | Sebagian selesai: peringatan SIGAP ke SID berjalan (ADR-049); pengumuman SID ke SIGAP belum dimulai |
 | Area 5 - Admin-Side | Fitur pada Bagian 2 | Sebagian selesai |
 | Area 6 - Data Historis dan Alert Cuaca | Bagian 3 | Belum dimulai |
-| Area 7 - Perangkat dan Sirine | Manajemen perangkat, riwayat, trigger sirine | Sebagian: kontrak dan firmware Unit Utama berjalan (ADR-052); manajemen perangkat, riwayat, dan trigger sirine belum dimulai |
+| Area 7 - Perangkat dan Sirine | Manajemen perangkat, riwayat, trigger sirine, pembaruan firmware jarak jauh | Sebagian: kontrak dan firmware Unit Utama berjalan (ADR-052); manajemen perangkat, riwayat, trigger sirine, dan pembaruan firmware jarak jauh (Bagian 5) belum dimulai |
 | Area 8 - Ringkasan AI | Ringkasan cuaca dan gempa, rekomendasi aktivitas | Belum dimulai; kontrak di `planned_api/` |
 | Area 9 - Pembaruan Real-Time | Bagian 4 | Belum dimulai |
 
@@ -86,7 +86,21 @@ Dashboard saat ini memakai polling (`architecture/09_cross_cutting_concerns.md`)
 | Fallback | Kembali ke polling saat koneksi SSE gagal |
 | Batas koneksi | Jumlah koneksi bersamaan ditetapkan sebagai NFR |
 
-## 5. Urutan Pengerjaan
+## 5. Area 7 - Pembaruan Firmware Jarak Jauh
+
+Pembaruan firmware Unit Utama saat ini memerlukan kabel USB di lokasi pemasangan. Pembaruan jarak jauh (OTA) dirancang setelah Unit Utama lulus uji perangkat di lapangan.
+
+| Bagian | Rancangan Awal |
+|---|---|
+| Pemicu | Respons heartbeat membawa versi firmware yang berlaku, alamat file, dan sha256 |
+| Distribusi | File `.bin` hasil build CI disajikan backend; perangkat mengunduh lewat HTTPS dan mencocokkan sha256 sebelum menulis |
+| Pemulihan | Firmware ditulis ke slot OTA cadangan; perangkat kembali ke versi lama bila versi baru gagal menyala |
+| Pengelolaan | Admin menandai versi yang berlaku melalui panel admin |
+| Prasyarat | Uji perangkat selesai, pengecualian tantangan Cloudflare untuk jalur perangkat, keputusan tanda tangan firmware, dan ADR tersendiri |
+
+Skema partisi bawaan ESP32-C3 4 MB sudah memiliki dua slot aplikasi; firmware saat ini memakai 84 persen dari satu slot.
+
+## 6. Urutan Pengerjaan
 
 | Urutan | Pekerjaan |
 |---|---|
@@ -96,7 +110,7 @@ Dashboard saat ini memakai polling (`architecture/09_cross_cutting_concerns.md`)
 | 4 | Area 6 - Data Historis dan Alert Cuaca |
 | 5 | Area 9 - Pembaruan Real-Time |
 
-## 6. Isu Terbuka
+## 7. Isu Terbuka
 
 | Isu | Area | Pemilik |
 |---|---|---|

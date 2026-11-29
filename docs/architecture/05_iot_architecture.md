@@ -53,9 +53,9 @@ Backend memberikan salah satu dari `GREEN`, `YELLOW`, `ORANGE`, `RED`, atau `UNK
 | Aspek | Perilaku |
 |---|---|
 | Konfigurasi | Wi-Fi dan token perangkat di `include/secrets.h` (diabaikan git); identitas, interval, dan pin di `include/config.h` |
-| Koneksi backend | HTTPS diverifikasi dengan GlobalSign Root CA R6; batas waktu koneksi dan baca masing-masing 5 detik |
+| Koneksi backend | HTTPS diverifikasi dengan empat sertifikat akar (GlobalSign Root CA R6, ISRG Root X1, GTS Root R1, GTS Root R4); koneksi dipakai ulang di antara request (keep-alive); batas waktu sambung 5 detik, jabat tangan TLS 10 detik, dan baca 5 detik |
 | Wi-Fi | Tersambung ulang di latar belakang; perangkat restart bila Wi-Fi tidak kembali dalam 5 menit |
-| Watchdog | Perangkat restart bila loop macet lebih dari 60 detik |
+| Watchdog | Di-reset sebelum setiap request; perangkat restart bila satu request atau loop macet lebih dari 60 detik |
 | Indikator | Mode "tidak diketahui" (ADR-004) sejak menyala sampai level pertama diterima, dan setelah 3 poll gagal berturut-turut atau level di luar empat level; pemetaan LED per level (ADR-015) belum diimplementasikan |
 | Radio ke Sirine | nRF24L01, kanal 90, 250 kbps, PA HIGH, CRC 16 bit, auto-ACK aktif; perintah ke Sirine belum diimplementasikan |
 | Sirine | Tidak pernah dibunyikan otomatis |
