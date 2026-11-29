@@ -408,3 +408,33 @@ Opsi 5:
 - Peta perlu diperbarui berkala dengan `scripts/maps/build-basemap.sh`; setiap pembaruan menambah sekitar 15 MiB ke riwayat repositori.
 - Atribusi OpenStreetMap contributors (ODbL) dan Protomaps wajib tampil; atribusi Esri tampil saat mode satelit.
 - API key Esri terlihat di browser dan wajib dibatasi ke domain SIGAP.
+
+---
+
+## ADR-053: Lapisan Peta Dasar Regional untuk Zoom Jauh pada Peta Sebaran Gempa
+
+### Latar Belakang Keputusan
+Lapisan Indonesia (ADR-051) hanya memuat kotak 94,9-141,1 BT dan 11,2 LS-6,2 LU. Peta sebaran gempa menampilkan seluruh titik, dari Sumatra sampai Papua, sehingga di HP peta memakai zoom 2-3 dan di desktop zoom 4. Pada zoom tersebut sebagian layar berada di luar data: tampil sebagai warna latar (putih pada tema terang), dengan nama tempat negara tetangga tetap tergambar di atasnya. Pada data 27 titik, area tanpa data mencapai 7-27 persen layar di HP dan 30 persen di desktop. Build Protomaps yang dipakai file yang ada (20261118) sudah tidak tersedia di server Protomaps.
+
+### Alternatif yang Dipertimbangkan
+1. Membatasi zoom minimum peta gempa ke 4: area kosong di HP hilang pada posisi awal, tetapi 7-9 dari 27 titik tidak terlihat saat tampilan dipusatkan, area kosong di desktop tetap 30 persen, dan tetap muncul saat peta digeser ke tepi.
+2. Menyamakan warna latar dengan laut dan menyembunyikan label di luar cakupan: daratan negara tetangga tampil sebagai laut dan terpotong garis lurus.
+3. Lapisan regional berdetail rendah di bawah lapisan Indonesia: cakupan luas 60-180 BT dan 50 LS-45 LU, zoom 0-4 (2,1 MB) atau zoom 0-5 (3,9 MB); cakupan sedang 80-160 BT dan 35 LS-30 LU, zoom 0-5 (2,3 MB).
+4. Membangun ulang seluruh lapisan dari build terbaru agar versinya seragam (sekitar 19 MB tambahan pada riwayat repositori), atau hanya menambah lapisan regional.
+
+### Keputusan yang Dipilih
+- Lapisan regional cakupan luas (60-180 BT, 50 LS-45 LU) zoom 0-4 ditambahkan ke peta sebaran gempa. Lapisan regional dipakai sampai zoom 4, lapisan Indonesia zoom 5-8, dan detail Pangandaran mulai zoom 9.
+- Hanya lapisan regional yang ditambahkan, dari build 20261128. Lapisan Indonesia dan Pangandaran tetap dari build 20261118. Manifest mencatat build sumber setiap file.
+- Peta sebaran gempa menetapkan zoom minimum 0 secara eksplisit.
+
+### Alasan Pemilihan
+- Cakupan luas menutup seluruh layar pada zoom 2-4 di HP dan desktop, sedangkan cakupan sedang masih menyisakan area kosong di tepi layar desktop pada zoom 4.
+- Zoom 0-4 sudah mencakup seluruh tampilan "semua titik"; zoom 5 hanya menambah 1,8 MB untuk kasus peta digeser jauh ke luar Indonesia.
+- Kedua build memakai skema basemap Protomaps yang sama (versi 4.15.2, Planetiler 0.10.2, lapisan data yang sama), dan lapisan regional tidak pernah tampil bersamaan dengan lapisan Indonesia, sehingga perbedaan tanggal data tidak terlihat. Menambah lapisan regional saja menghemat sekitar 17 MB riwayat repositori dibanding membangun ulang seluruh lapisan.
+- Tanpa zoom minimum eksplisit, Leaflet memakai zoom minimum lapisan yang terpasang. Saat lapisan peta dasar dipasang ulang (ganti tema atau mode satelit), lapisan Indonesia dilepas lebih dulu sehingga sesaat hanya tersisa lapisan detail (mulai zoom 9), dan peta dipaksa zoom ke 9.
+
+### Dampak Terhadap Sistem
+- Repositori bertambah 2,1 MB; setiap pembaruan peta dasar menambah ukuran yang sama untuk lapisan ini. `scripts/maps/build-basemap.sh` membangun lapisan regional bersama lapisan lain.
+- Peta yang digeser jauh ke luar Indonesia pada zoom 5 atau lebih masih dapat menampilkan area tanpa data.
+- Lapisan regional tidak disimpan untuk offline, sama dengan lapisan Indonesia.
+

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import L from "leaflet";
 import {
   MapContainer,
@@ -19,6 +19,9 @@ import {
   ZoomIn,
   ZoomOut,
   Radio,
+  ChevronDown,
+  ChevronUp,
+  ZoomIn as ActivateIcon,
 } from "lucide-react";
 import { useEarthquakeMapPoints } from "../hooks/useEarthquakeMapPoints";
 import { formatDateTime, getDaysAgoInfo } from "../../../utils/date";
@@ -32,10 +35,47 @@ import {
   satelliteTitle,
   useBaseMapMode,
 } from "../../../components/map/useBaseMapMode";
+import { useTouchDragLock } from "../../../components/map/useTouchDragLock";
 
 // Titik tengah default kepulauan Jawa / Indonesia bagian barat
 const DEFAULT_MAP_CENTER: [number, number] = [-7.6838, 108.561]; // Koordinat Desa Cibenda / Jawa Barat
 const DEFAULT_MAP_ZOOM = 6;
+
+// Pin berdenyut selama masa aktif gempa terhadap level, 24 jam sejak kejadian (Rules_Alerts.md).
+const ACTIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+type PinTier = "small" | "medium" | "large";
+
+// Bentuk pin per magnitudo yang tertulis di label (satu desimal), agar label dan legenda
+// selalu sejalan: M <= 3 titik kecil, M >= 7 pin lengkap, di antaranya bulat sedang.
+const pinTierOf = (magnitude: number): PinTier => {
+  const shown = Number(magnitude.toFixed(1));
+  return shown <= 3 ? "small" : shown >= 7 ? "large" : "medium";
+};
+
+// Menampilkan seluruh titik, atau titik tengah default bila belum ada titik.
+const fitToPoints = (map: L.Map, points: Earthquake[]) => {
+  const coords = points
+    .filter((p) => p.coordinates)
+    .map((p) => [p.coordinates!.latitude, p.coordinates!.longitude] as [number, number]);
+  if (coords.length > 0) {
+    map.fitBounds(L.latLngBounds(coords), { padding: [40, 40], maxZoom: 8 });
+  } else {
+    map.setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
+  }
+};
+
+// Tampilan awal menyesuaikan ke seluruh titik, sekali saat titik pertama tersedia.
+const InitialFit: React.FC<{ points: Earthquake[] }> = ({ points }) => {
+  const map = useMap();
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (fitted.current || points.length === 0) return;
+    fitted.current = true;
+    fitToPoints(map, points);
+  }, [map, points]);
+  return null;
+};
 
 // Atribusi data gempa dengan logo BMKG (ukuran proporsional 16px); atribusi peta dasar
 // ditambahkan oleh BaseMapLayers.
@@ -46,10 +86,10 @@ const BMKG_ATTRIBUTION =
 const MapInteractionController: React.FC<{
   isInteractive: boolean;
   onActivate: () => void;
-  resetTrigger: number;
-  points: Earthquake[];
-}> = ({ isInteractive, onActivate, resetTrigger, points }) => {
+  onDeactivate: () => void;
+}> = ({ isInteractive, onActivate, onDeactivate }) => {
   const map = useMap();
+  useTouchDragLock(isInteractive, onDeactivate);
 
   useEffect(() => {
     // Bersihkan zoom control bawaan Leaflet jika ada
@@ -66,28 +106,6 @@ const MapInteractionController: React.FC<{
       map.scrollWheelZoom.disable();
     }
   }, [isInteractive, map]);
-
-  useEffect(() => {
-    if (resetTrigger > 0) {
-      if (points.length > 0) {
-        const validCoords = points
-          .filter(
-            (p) =>
-              p.coordinates &&
-              Number.isFinite(p.coordinates.latitude) &&
-              Number.isFinite(p.coordinates.longitude)
-          )
-          .map((p) => [p.coordinates!.latitude, p.coordinates!.longitude] as [number, number]);
-
-        if (validCoords.length > 0) {
-          const bounds = L.latLngBounds(validCoords);
-          map.fitBounds(bounds, { padding: [40, 40], maxZoom: 8 });
-          return;
-        }
-      }
-      map.setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
-    }
-  }, [resetTrigger, map, points]);
 
   useMapEvents({
     click() {
@@ -112,13 +130,16 @@ const DataAttribution: React.FC<{ html: string }> = ({ html }) => {
 
 // Komponen tombol zoom dan navigasi kustom
 const CustomMapControls: React.FC<{
-  onReset: () => void;
+  points: Earthquake[];
   mapType: BaseMapMode;
   isOnline: boolean;
   satelliteUsable: boolean;
   onToggleMapType: () => void;
-}> = ({ onReset, mapType, isOnline, satelliteUsable, onToggleMapType }) => {
+}> = ({ points, mapType, isOnline, satelliteUsable, onToggleMapType }) => {
   const map = useMap();
+
+  // Hanya saat tombol ditekan, agar refetch data tidak memindahkan tampilan peta.
+  const resetView = () => fitToPoints(map, points);
 
   return (
     <div className="absolute bottom-10 right-4 z-[400] flex flex-col gap-1.5 select-none pointer-events-auto">
@@ -145,7 +166,7 @@ const CustomMapControls: React.FC<{
 
       <button
         type="button"
-        onClick={onReset}
+        onClick={resetView}
         aria-label="Pusatkan kembali tampilan peta"
         title="Pusatkan kembali tampilan peta"
         className="p-2.5 rounded-xl shadow-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -173,6 +194,72 @@ const CustomMapControls: React.FC<{
   );
 };
 
+// Legenda bentuk pin, dapat dilipat agar tidak menutupi peta di layar kecil.
+const MapLegend: React.FC = () => {
+  const [isOpen, setIsOpen] = useState(true);
+  const dot = "rounded-full bg-red-600 ring-2 ring-white shadow-sm shrink-0";
+
+  return (
+    // Di layar kecil atribusi Leaflet turun ke dua baris, sehingga legenda dinaikkan.
+    <div className="absolute bottom-10 sm:bottom-3 left-3 z-[400] rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs text-[11px] text-slate-700 dark:text-slate-200">
+      <button
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-expanded={isOpen}
+        className="flex w-full items-center justify-between gap-3 px-2.5 py-1.5 font-bold"
+      >
+        Keterangan
+        {/* Panah menunjuk arah isi bergerak; berganti dengan memudar, tanpa berputar. */}
+        <span className="relative h-3.5 w-3.5 shrink-0" aria-hidden="true">
+          <ChevronUp
+            size={14}
+            className={`absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none ${isOpen ? "opacity-0" : "opacity-100"}`}
+          />
+          <ChevronDown
+            size={14}
+            className={`absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none ${isOpen ? "opacity-100" : "opacity-0"}`}
+          />
+        </span>
+      </button>
+      {/* Isi membuka dan menutup dengan tinggi dan opasitas yang berubah perlahan. */}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        aria-hidden={!isOpen}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ul className="space-y-1.5 px-2.5 pb-2 font-medium">
+            <li className="flex items-center gap-2">
+              <span className="flex w-5 justify-center"><span className={`${dot} block h-2.5 w-2.5`} /></span>
+              M 3 atau kurang
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="flex w-5 justify-center"><span className={`${dot} block h-4 w-4`} /></span>
+              Di atas M 3 sampai di bawah M 7
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="flex w-5 justify-center">
+                <span className={`${dot} flex h-5 w-5 items-center justify-center`}>
+                  <TbCurrentLocation size={11} color="#ffffff" />
+                </span>
+              </span>
+              M 7 atau lebih
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="flex w-5 justify-center">
+                <span className="relative flex h-3 w-3">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                  <span className={`${dot} relative block h-3 w-3`} />
+                </span>
+              </span>
+              Berdenyut: kurang dari 24 jam
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // Cache modul untuk divIcon titik gempa agar tidak dibuat ulang berulang kali
 const earthquakeIconCache = new Map<string, L.DivIcon>();
 
@@ -181,7 +268,6 @@ export const EarthquakeDistributionMap: React.FC = () => {
   const { data: earthquakes = [], isLoading, isError } = mapQuery;
   const [isZoomActive, setIsZoomActive] = useState(false);
   const { mapType, setMapType, isOnline, satelliteUsable, onSatelliteError } = useBaseMapMode();
-  const [resetTrigger, setResetTrigger] = useState(0);
 
   // Saring gempa yang memiliki koordinat valid di kawasan Indonesia & palung tektonik sekitarnya
   const validEarthquakes = useMemo(() => {
@@ -197,34 +283,43 @@ export const EarthquakeDistributionMap: React.FC = () => {
     );
   }, [earthquakes]);
 
-  const getEarthquakeIcon = (magnitude: number, isToday: boolean): L.DivIcon => {
+  const getEarthquakeIcon = (magnitude: number, isActive: boolean): L.DivIcon => {
     const formattedMag = Number.isFinite(magnitude) ? magnitude.toFixed(1) : "0.0";
-    const key = `${formattedMag}-${isToday}`;
+    const tier = pinTierOf(magnitude);
+    const key = `${formattedMag}-${isActive}`;
     const existing = earthquakeIconCache.get(key);
     if (existing) return existing;
 
-    const svgIcon = renderToStaticMarkup(
-      <TbCurrentLocation
-        size={18}
-        color="#ffffff"
-        style={{ display: "block" }}
-      />
-    );
+    const pulse = isActive ? '<div class="pin-pulse"></div>' : "";
+    const label = `<div class="earthquake-mag-label">M ${formattedMag}</div>`;
+    const className = `overview-map-pin leaflet-interactive earthquake-map-pin earthquake-map-pin--${tier} ${isActive ? "has-pulse" : ""}`;
 
-    const icon = L.divIcon({
-      className: `overview-map-pin leaflet-interactive earthquake-map-pin ${isToday ? "has-pulse is-today" : ""
-        }`,
-      html: `
-        ${isToday ? '<div class="pin-pulse"></div>' : ""}
-        <div class="pin-circle">
-          ${svgIcon}
-        </div>
-        <div class="earthquake-mag-label">M ${formattedMag}</div>
-      `,
-      iconSize: [42, 54],
-      iconAnchor: [21, 16],
-      popupAnchor: [0, -18],
-    });
+    const icon =
+      tier === "small"
+        ? L.divIcon({
+            className,
+            html: `${pulse}<div class="pin-dot"></div>`,
+            iconSize: [14, 10],
+            iconAnchor: [7, 5],
+            popupAnchor: [0, -7],
+          })
+        : tier === "medium"
+          ? L.divIcon({
+              className,
+              html: `${pulse}<div class="pin-dot"></div>${label}`,
+              iconSize: [42, 38],
+              iconAnchor: [21, 10],
+              popupAnchor: [0, -12],
+            })
+          : L.divIcon({
+              className,
+              html: `${pulse}<div class="pin-circle">${renderToStaticMarkup(
+                <TbCurrentLocation size={18} color="#ffffff" style={{ display: "block" }} />
+              )}</div>${label}`,
+              iconSize: [42, 54],
+              iconAnchor: [21, 16],
+              popupAnchor: [0, -18],
+            });
 
     earthquakeIconCache.set(key, icon);
     return icon;
@@ -237,7 +332,7 @@ export const EarthquakeDistributionMap: React.FC = () => {
         aria-label="Peta Sebaran Gempa Bumi"
         className="w-full mb-6"
       >
-        <div className="relative w-full h-[460px] sm:h-[500px] rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/60 flex flex-col items-center justify-center gap-3">
+        <div className="relative w-full h-[440px] sm:h-[490px] lg:h-[520px] rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/60 flex flex-col items-center justify-center gap-3">
           <Skeleton className="w-full h-full absolute inset-0 !rounded-none" />
           <div className="relative z-10 flex flex-col items-center gap-2 text-slate-500">
             <Radio size={28} className="animate-spin text-blue-600" />
@@ -280,6 +375,15 @@ export const EarthquakeDistributionMap: React.FC = () => {
           </div>
         </div>
 
+        {!isZoomActive && (
+          <div className="absolute top-14 sm:top-3.5 right-3.5 z-[400] bg-slate-900/90 text-white text-[11px] font-medium px-2.5 py-1 rounded-lg backdrop-blur-md shadow-sm flex items-center gap-1.5 pointer-events-none opacity-90">
+            <ActivateIcon size={12} className="text-amber-400 shrink-0" />
+            <span>Klik aktifkan zoom</span>
+          </div>
+        )}
+
+        <MapLegend />
+
         <MapContainer
           center={DEFAULT_MAP_CENTER}
           zoom={DEFAULT_MAP_ZOOM}
@@ -287,20 +391,24 @@ export const EarthquakeDistributionMap: React.FC = () => {
           scrollWheelZoom={false}
           touchZoom={true}
           style={{ height: "100%", width: "100%", zIndex: 0 }}
+          // Batas eksplisit: tanpa ini Leaflet memakai minZoom lapisan yang terpasang, sehingga
+          // saat lapisan peta dasar dipasang ulang (ganti tema atau mode satelit) peta dipaksa
+          // zoom ke batas lapisan detail.
+          minZoom={0}
           maxZoom={18}
         >
           <BaseMapLayers coverage="national" mode={mapType} onSatelliteError={onSatelliteError} />
           <DataAttribution html={BMKG_ATTRIBUTION} />
+          <InitialFit points={validEarthquakes} />
 
           <MapInteractionController
             isInteractive={isZoomActive}
             onActivate={() => setIsZoomActive(true)}
-            resetTrigger={resetTrigger}
-            points={validEarthquakes}
+            onDeactivate={() => setIsZoomActive(false)}
           />
 
           <CustomMapControls
-            onReset={() => setResetTrigger((prev) => prev + 1)}
+            points={validEarthquakes}
             mapType={mapType}
             isOnline={isOnline}
             satelliteUsable={satelliteUsable}
@@ -310,17 +418,26 @@ export const EarthquakeDistributionMap: React.FC = () => {
           />
 
           {/* Render Tiap Titik Gempa */}
-          {validEarthquakes.map((quake) => {
+          {validEarthquakes.map((quake, index) => {
             if (!quake.coordinates) return null;
             const daysAgoInfo = getDaysAgoInfo(quake.updatedAt);
-            const isToday = daysAgoInfo?.tone === "today";
+            // Diukur dari waktu data terakhir dimuat agar render tetap murni.
+            const isActive =
+              mapQuery.dataUpdatedAt - new Date(quake.updatedAt).getTime() < ACTIVE_WINDOW_MS;
             const dt = formatDateTime(quake.updatedAt);
 
             return (
               <Marker
                 key={`${quake.updatedAt}-${quake.coordinates.latitude}-${quake.coordinates.longitude}`}
                 position={[quake.coordinates.latitude, quake.coordinates.longitude]}
-                icon={getEarthquakeIcon(quake.magnitude, isToday)}
+                icon={getEarthquakeIcon(quake.magnitude, isActive)}
+                // Pin M >= 7 selalu di atas; di antara pin setingkat, kejadian terbaru di atas
+                // (data terurut dari kejadian terbaru).
+                zIndexOffset={
+                  (pinTierOf(quake.magnitude) === "large" ? 1_000_000 : 0) +
+                  (validEarthquakes.length - index) * 10000
+                }
+                title={`M ${quake.magnitude.toFixed(1)} · ${quake.location} · ${dt.date} ${dt.time}`}
               >
                 <Popup
                   className="earthquake-map-popup"
@@ -403,9 +520,9 @@ export const EarthquakeDistributionMap: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Tautan Shakemap dengan Teks Biru SIGAP atau Exception Button jika Tidak Tersedia */}
-                    <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
-                      {quake.shakemap ? (
+                    {/* Tautan Shakemap, hanya bila gambar tersedia */}
+                    {quake.shakemap && (
+                      <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
                         <a
                           href={quake.shakemap}
                           target="_blank"
@@ -422,18 +539,8 @@ export const EarthquakeDistributionMap: React.FC = () => {
                             className="text-sigap-primary dark:text-blue-400 shrink-0 group-hover:translate-x-0.5 transition-transform"
                           />
                         </a>
-                      ) : (
-                        <div
-                          className="inline-flex items-center justify-between w-full px-3 py-2 bg-slate-100/90 dark:bg-slate-800/80 rounded-xl text-xs font-medium text-slate-400 dark:text-slate-500 border border-slate-200/80 dark:border-slate-700/80 cursor-not-allowed select-none"
-                          title="Gambar ShakeMap BMKG tidak tersedia untuk data gempa ini"
-                        >
-                          <span className="flex items-center gap-2">
-                            <MapPin size={15} className="text-slate-400 dark:text-slate-500 shrink-0" />
-                            Gambar ShakeMap BMKG Tidak Tersedia
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </Popup>
               </Marker>

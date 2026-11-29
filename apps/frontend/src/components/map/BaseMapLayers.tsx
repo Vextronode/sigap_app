@@ -20,8 +20,8 @@ export type BaseMapMode = "streets" | "satellite";
 
 interface BaseMapLayersProps {
   /**
-   * `national`: lapisan Indonesia (zoom rendah) di bawah lapisan detail Pangandaran, untuk
-   * peta gempa. `pangandaran`: hanya lapisan detail, untuk peta yang dibatasi ke
+   * `national`: lapisan regional (zoom jauh), lapisan Indonesia, dan lapisan detail
+   * Pangandaran, untuk peta gempa. `pangandaran`: hanya lapisan detail, untuk peta yang dibatasi ke
    * PANGANDARAN_BOUNDS (peta evakuasi).
    */
   coverage?: "national" | "pangandaran";
@@ -79,9 +79,12 @@ export const BaseMapLayers = ({
     const flavor = sigapFlavor(theme);
     const detail = detailLayerOf(manifest);
     const indonesia = manifest.layers.find((layer) => layer.name === "indonesia");
-    const sources = [coverage === "national" ? indonesia : undefined, detail].filter(
-      (layer): layer is BasemapLayer => Boolean(layer)
-    );
+    const regional = manifest.layers.find((layer) => layer.name === "regional");
+    const sources = [
+      coverage === "national" ? regional : undefined,
+      coverage === "national" ? indonesia : undefined,
+      detail,
+    ].filter((layer): layer is BasemapLayer => Boolean(layer));
 
     const layers: L.Layer[] = [];
     if (satellite) {
@@ -104,16 +107,21 @@ export const BaseMapLayers = ({
     const national = sources.length > 1;
     sources.forEach((layer, index) => {
       const isIndonesia = layer.name === "indonesia";
-      // Pada peta nasional, lapisan Indonesia dipakai sampai zoom 8 dan detail mulai zoom 9,
-      // agar label tidak tergambar dua kali. Di mode jalan lapisan Indonesia tetap tampil di
-      // atas zoom 8 sebagai latar di luar wilayah Pangandaran (tertutup lapisan detail).
+      const isRegional = layer.name === "regional";
+      // Pada peta nasional, lapisan regional dipakai sampai zoom datanya (ADR-053), lapisan
+      // Indonesia sesudahnya sampai zoom 8, dan detail mulai zoom 9, agar label tidak
+      // tergambar dua kali. Di mode jalan lapisan Indonesia tetap tampil di atas zoom 8
+      // sebagai latar di luar wilayah Pangandaran (tertutup lapisan detail).
       const zoomRange = !national
         ? {}
-        : isIndonesia
-          ? satellite
-            ? { maxZoom: NATIONAL_MAX_ZOOM }
-            : {}
-          : { minZoom: NATIONAL_MAX_ZOOM + 1 };
+        : isRegional
+          ? { maxZoom: layer.maxzoom }
+          : isIndonesia
+            ? {
+                ...(regional ? { minZoom: regional.maxzoom + 1 } : {}),
+                ...(satellite ? { maxZoom: NATIONAL_MAX_ZOOM } : {}),
+              }
+            : { minZoom: NATIONAL_MAX_ZOOM + 1 };
       layers.push(
         leafletLayer({
           url: basemapUrl(layer),
@@ -123,7 +131,7 @@ export const BaseMapLayers = ({
           backgroundColor: satellite ? "transparent" : flavor.background,
           maxDataZoom: layer.maxzoom,
           noWrap: true,
-          bounds: isIndonesia ? undefined : boundsOf(layer),
+          bounds: isIndonesia || isRegional ? undefined : boundsOf(layer),
           // String kosong mencegah protomaps-leaflet menambah atribusi bawaannya lagi.
           attribution: index === 0 ? BASEMAP_ATTRIBUTION : "",
           ...zoomRange,

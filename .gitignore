@@ -24,19 +24,17 @@ Thumbs.db
 backend/prisma/dev.db
 backend/prisma/dev.db-journal
 
-#Claude
+# Claude
 .claude/
 .env*
 !**/.env.example
 .direnv/
 
-<<<<<<< HEAD
-# PlatformIO build artefacts
+# PlatformIO build artefacts & local tools
 /.pio/
-# Local tools (arduino-cli, scripts)
 /tools/
-=======
-# Firmware (PlatformIO): artefak build dan kredensial perangkat
+
+# Firmware (PlatformIO): artefak build, compile_commands, dan kredensial perangkat
 firmware/**/.pio/
 firmware/**/include/secrets.h
->>>>>>> d1fefc6f4c720a21deb49e873830c57661f78187
+**/compile_commands.json

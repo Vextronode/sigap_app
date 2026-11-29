@@ -87,14 +87,15 @@ Peta pada dashboard gempa, peta evakuasi warga dan admin, serta pemilih lokasi t
 
 | File | Cakupan | Zoom data | Dipakai oleh |
 |---|---|---|---|
+| `regional-<versi>.pmtiles` | 60-180 BT, 50 LS-45 LU (India sampai Pasifik barat, termasuk Australia) | 0-4 | Peta sebaran gempa |
 | `indonesia-<versi>.pmtiles` | Indonesia | 0-8 | Peta sebaran gempa |
 | `pangandaran-z15-<versi>.pmtiles` | Kabupaten Pangandaran | 0-15 | Peta sebaran gempa, peta evakuasi, pemilih lokasi |
 
-- File dibuat oleh `scripts/maps/build-basemap.sh` dari build harian Protomaps (data OpenStreetMap), disimpan di repositori pada `apps/frontend/public/maps/` sebagai berkas biner, dan dicatat beserta sha256 pada `manifest.json` di folder yang sama.
+- File dibuat oleh `scripts/maps/build-basemap.sh` dari build harian Protomaps (data OpenStreetMap), disimpan di repositori pada `apps/frontend/public/maps/` sebagai berkas biner, dan dicatat beserta sha256 dan build sumbernya pada `manifest.json` di folder yang sama.
 - `scripts/maps/verify-basemap.mjs` mencocokkan file dengan manifest di CI dan saat build image web; build gagal bila file hilang atau sha256 tidak cocok. Caddy menyajikan `/maps/*` tanpa fallback SPA (file yang tidak ada dibalas `404`), file `.pmtiles` sebagai immutable, dan mendukung range request.
 - Peta evakuasi dan pemilih lokasi dibatasi ke wilayah Kabupaten Pangandaran, zoom 11-18.
-- Setelah data dashboard selesai dimuat, browser menyimpan file Pangandaran utuh di cache `sigap-basemap` (sekali per versi, dilewati pada mode hemat data). Service worker melayani range request dari salinan itu, sehingga peta evakuasi tampil saat offline. Hanya respons yang ukurannya sesuai manifest dan diawali magic number PMTiles yang disimpan. Lapisan Indonesia tidak disimpan untuk offline.
-- Peta sebaran gempa memakai lapisan Indonesia sampai zoom 8 dan lapisan detail Pangandaran mulai zoom 9.
+- Setelah data dashboard selesai dimuat, browser menyimpan file Pangandaran utuh di cache `sigap-basemap` (sekali per versi, dilewati pada mode hemat data). Service worker melayani range request dari salinan itu, sehingga peta evakuasi tampil saat offline. Hanya respons yang ukurannya sesuai manifest dan diawali magic number PMTiles yang disimpan. Lapisan regional dan Indonesia tidak disimpan untuk offline.
+- Peta sebaran gempa memakai lapisan regional sampai zoom 4, lapisan Indonesia zoom 5-8, dan lapisan detail Pangandaran mulai zoom 9 (ADR-053). Peta ini menetapkan zoom minimum 0 secara eksplisit agar pemasangan ulang lapisan saat tema atau mode berganti tidak mengubah zoom.
 - Mode satelit menampilkan citra Esri dengan label dari peta dasar di atasnya, hanya saat online; tombol Jalan/Satelit tidak tampil bila `VITE_ESRI_API_KEY` kosong. Bila tile citra gagal dimuat sebelum ada yang berhasil, peta kembali ke mode jalan sampai koneksi berganti.
 - Atribusi: OpenStreetMap contributors dan Protomaps; Esri saat mode satelit aktif.
 

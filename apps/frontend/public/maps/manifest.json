@@ -3,6 +3,20 @@
   "source": "https://build.protomaps.com/20261118.pmtiles",
   "layers": [
     {
+      "name": "regional",
+      "file": "regional-20261128.pmtiles",
+      "bbox": [
+        60.0,
+        -50.0,
+        180.0,
+        45.0
+      ],
+      "maxzoom": 4,
+      "bytes": 2100389,
+      "sha256": "41540674707c585978b2cfe73bc8bd2eee62b91cf11d05eb826ebd44261c6dec",
+      "source": "https://build.protomaps.com/20261128.pmtiles"
+    },
+    {
       "name": "indonesia",
       "file": "indonesia-20261118.pmtiles",
       "bbox": [
@@ -13,7 +27,8 @@
       ],
       "maxzoom": 8,
       "bytes": 6744320,
-      "sha256": "614b18df1fb0db7006d68106d2c3590367ec8f447d37557313039172cd493dc7"
+      "sha256": "614b18df1fb0db7006d68106d2c3590367ec8f447d37557313039172cd493dc7",
+      "source": "https://build.protomaps.com/20261118.pmtiles"
     },
     {
       "name": "pangandaran",
@@ -26,7 +41,8 @@
       ],
       "maxzoom": 15,
       "bytes": 9168529,
-      "sha256": "464ff5766ecf1dd15d20286a4af3086bc0de5d17d3bdbe55fd0780c6d0a1e4e6"
+      "sha256": "464ff5766ecf1dd15d20286a4af3086bc0de5d17d3bdbe55fd0780c6d0a1e4e6",
+      "source": "https://build.protomaps.com/20261118.pmtiles"
     }
   ]
 }
