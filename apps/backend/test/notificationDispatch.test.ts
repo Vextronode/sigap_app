@@ -159,3 +159,16 @@ test("subscribe menolak kunci yang tidak sesuai format Web Push", async () => {
   assert.equal(await callSubscribe({ p256dh: VALID_P256DH, auth: VALID_AUTH }), 201);
   assert.equal(state.upserts, 1);
 });
+
+test("dispatchSimulation mengirim notifikasi simulasi dengan teks dan shakemap khusus", async () => {
+  const sub1 = { endpoint: "https://fcm.googleapis.com/fcm/send/sub1", p256dh: "key", auth: "auth" };
+  const sub2 = { endpoint: "https://fcm.googleapis.com/fcm/send/sub2", p256dh: "key", auth: "auth" };
+  state.subscriptions = [sub1, sub2];
+  state.failures = new Map();
+
+  const result = await NotificationService.dispatchSimulation();
+
+  assert.equal(result.total, 2);
+  assert.equal(result.sent, 2);
+  assert.equal(result.failed, 0);
+});

@@ -222,6 +222,42 @@ export class NotificationController {
   }
 
   /**
+   * POST /api/protected/notifications/simulate
+   * Memicu simulasi notifikasi Web Push gempa Pangandaran untuk keperluan demo/pameran.
+   * Tidak mengubah status alert utama di database.
+   */
+  static async simulate(_req: Request, res: Response) {
+    try {
+      const subscriberCount = await NotificationService.getSubscriberCount();
+      if (subscriberCount === 0) {
+        const response: ApiErrorResponse = {
+          success: false,
+          message: "Belum ada perangkat yang mengaktifkan notifikasi.",
+          errors: ["Tidak ada subscriber aktif untuk dikirimi simulasi notifikasi."],
+        };
+        return res.status(400).json(response);
+      }
+
+      const result = await NotificationService.dispatchSimulation();
+
+      const response: ApiSuccessResponse<typeof result> = {
+        success: true,
+        message: `Simulasi notifikasi berhasil dikirimkan ke ${result.sent}/${result.total} perangkat.`,
+        data: result,
+      };
+      return res.json(response);
+    } catch (error) {
+      console.error("[NotificationController.simulate] error:", error);
+      const response: ApiErrorResponse = {
+        success: false,
+        message: "Gagal memproses simulasi notifikasi.",
+        errors: ["Terjadi kesalahan pada server saat mengirim simulasi."],
+      };
+      return res.status(500).json(response);
+    }
+  }
+
+  /**
    * GET /api/protected/notifications/logs
    * SEC-08: Riwayat audit log notifikasi — hanya admin yang terautentikasi.
    */

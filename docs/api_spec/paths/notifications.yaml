@@ -175,3 +175,26 @@ subscribers-count:
         $ref: './shared.yaml#/Unauthorized'
       '500':
         $ref: './shared.yaml#/InternalError'
+
+simulate:
+  post:
+    tags: [Notifications]
+    summary: Kirim notifikasi simulasi gempa Pangandaran ke seluruh subscriber (demo mode)
+    responses:
+      '200':
+        description: Notifikasi simulasi berhasil dikirim
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '../schemas/shared.yaml#/SuccessEnvelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '../schemas/notifications.yaml#/DispatchResult'
+      '400':
+        $ref: './shared.yaml#/BadRequest'
+      '401':
+        $ref: './shared.yaml#/Unauthorized'
+      '500':
+        $ref: './shared.yaml#/InternalError'

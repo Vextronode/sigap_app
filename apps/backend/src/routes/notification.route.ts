@@ -57,6 +57,17 @@ protectedNotificationRouter.post(
 );
 
 /**
+ * POST /api/protected/notifications/simulate
+ * Memicu simulasi notifikasi gempa Pangandaran ke seluruh perangkat subscriber aktif (PWA).
+ * Dapat diakses oleh Administrator maupun Operator untuk keperluan demo pameran/sidang.
+ */
+protectedNotificationRouter.post(
+  "/simulate",
+  authMiddleware,
+  NotificationController.simulate
+);
+
+/**
  * GET /api/protected/notifications/logs
  * SEC-08: Riwayat audit log pengiriman notifikasi — hanya admin terautentikasi.
  */

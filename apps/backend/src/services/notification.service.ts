@@ -334,6 +334,32 @@ export class NotificationService {
   }
 
   /**
+   * Mengirim notifikasi simulasi gempa Pangandaran ke seluruh subscriber aktif.
+   * Didesain khusus untuk keperluan demo/pameran tanpa mempengaruhi database alert riil.
+   */
+  static async dispatchSimulation(): Promise<DispatchResult> {
+    const now = new Date();
+    const notification: OutgoingNotification = {
+      payload: {
+        alertId: null,
+        level: AlertLevel.YELLOW,
+        title: "[SIMULASI] Uji Coba Notifikasi Gempa Pangandaran",
+        body: "Contoh simulasi sistem notifikasi SIGAP Desa Cibenda, berhasil melakukan simulasi notifikasi gempa Pangandaran",
+        icon: ICON,
+        image: "https://data.bmkg.go.id/DataMKG/TEWS/20260820213133.mmi.jpg",
+        url: "/#earthquake-map",
+        updatedAt: now.toISOString(),
+        vibrate: [300, 100, 300, 100, 300],
+        requireInteraction: true,
+      },
+      ttlSeconds: 86400,
+      urgency: "high",
+    };
+
+    return this.dispatch(notification, "MANUAL_SIMULATION");
+  }
+
+  /**
    * Kirim notifikasi ke semua subscription tersimpan dengan TTL dan urgency
    * Web Push, lalu simpan jejak audit ke `notification_logs`.
    */

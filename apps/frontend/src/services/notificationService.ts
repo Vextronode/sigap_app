@@ -45,5 +45,12 @@ export const notificationService = {
       return 0;
     }
   },
+
+  simulate: async (): Promise<{ total: number; sent: number; failed: number }> => {
+    const response = await apiClient.post<
+      ApiResponse<{ total: number; sent: number; failed: number }>
+    >(protectedPath("/notifications/simulate"));
+    return response.data.data;
+  },
 };
 
