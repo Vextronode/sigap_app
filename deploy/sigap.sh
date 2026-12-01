@@ -60,6 +60,8 @@ Operasi
 Data (hanya mode DB local)
   backup [label]            pg_dump -Fc ke deploy/backups/ beserta .sha256
   restore <file.dump>       Verifikasi sha256, stop backend, restore, start, smoke (perlu konfirmasi)
+  clear-history             Kosongkan riwayat alert dan log notifikasi serta perangkat lama ESP32-01,
+                            mis. sebelum launch (perlu konfirmasi; backend dan web di-restart)
   reset                     HAPUS stack beserta volume DB (perlu konfirmasi)
 
 File konfigurasi (salin dari *.example, chmod 600):
@@ -474,6 +476,31 @@ cmd_status() {
   return 0
 }
 
+# Mengosongkan riwayat masa uji: alert simulasi tersimpan dengan sumber BMKG sehingga tidak
+# dapat dipilah. Backend dihentikan selama penghapusan karena menyimpan alert dan notifikasi
+# terakhir di memori (aturan rentetan dan notifikasi kembali aman).
+cmd_clear_history() {
+  require_local_db
+  local user db counts
+  user="$(env_get "$APP_ENV" POSTGRES_USER)"; db="$(env_get "$APP_ENV" POSTGRES_DB)"
+  counts="$(compose exec -T db psql -U "$user" -d "$db" -Atc \
+    "SELECT (SELECT count(*) FROM alerts) || ' alert, ' || (SELECT count(*) FROM notification_logs) || ' log notifikasi, ' || (SELECT count(*) FROM devices WHERE \"deviceCode\" = 'ESP32-01') || ' perangkat ESP32-01'")" \
+    || die "Gagal membaca jumlah data."
+  warn "clear-history akan MENGHAPUS permanen: $counts."
+  confirm "kosongkan" "" || die "Dibatalkan."
+  compose stop web backend
+  compose_raw exec -T db psql -v ON_ERROR_STOP=1 -U "$user" -d "$db" <<'SQL' || { compose up -d --wait backend web; die "Penghapusan gagal; data tidak berubah."; }
+BEGIN;
+DELETE FROM notification_logs;
+DELETE FROM alerts;
+DELETE FROM devices WHERE "deviceCode" = 'ESP32-01';
+COMMIT;
+SQL
+  compose up -d --wait backend web
+  log_event "CLEAR_HISTORY $counts"
+  cmd_smoke
+}
+
 cmd_reset() {
   require_local_db
   warn "reset akan MENGHAPUS semua container DAN volume DB (data hilang permanen)."
@@ -507,6 +534,7 @@ main() {
     backup)  use_tag; preflight; cmd_backup "$@" ;;
     restore) use_tag; preflight; cmd_restore "$@" ;;
     reset)   use_tag; preflight build; cmd_reset ;;
+    clear-history) use_tag; preflight; cmd_clear_history ;;
     help|-h|--help) usage ;;
     *) usage; die "Perintah tidak dikenal: $command" ;;
   esac
