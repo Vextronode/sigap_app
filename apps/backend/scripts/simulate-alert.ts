@@ -7,7 +7,7 @@
  * memanggil NotificationService langsung (bukan lewat HTTP route), jadi
  * TIDAK butuh login/token meski endpoint dispatch aslinya protected.
  *
- * PERINGATAN: menulis ke DATABASE_URL aktif di .env kamu.
+ * PERINGATAN: menulis ke DATABASE_URL aktif di .env kamu. Ditolak saat NODE_ENV=production.
  *
  * Cara pakai:
  *   npm run simulate:alert -- aman
@@ -66,6 +66,13 @@ const TSUNAMI_SCENARIOS: Record<string, DecisionInput> = {
 };
 
 async function main() {
+  // Simulasi menulis alert yang tampil di riwayat publik dan dapat mengirim push ke seluruh
+  // pelanggan, sehingga tidak boleh dijalankan pada database production.
+  if (process.env.NODE_ENV === "production") {
+    console.error("simulate:alert ditolak: NODE_ENV=production. Jalankan simulasi di lingkungan lokal.");
+    process.exit(1);
+  }
+
   const args = process.argv.slice(2);
   const scenarioArg = args[0];
   const useTsunami = args.includes("--tsunami");
