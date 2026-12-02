@@ -160,14 +160,14 @@ export default function AdminDashboardPage() {
           {/* Jam Digital WIB, Profil Operator & Tombol Segarkan */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
             {/* Jam Digital */}
-            <div className="flex items-center justify-between sm:justify-start gap-2.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-muted)] px-3 py-2 shadow-2xs">
+            <div className="flex h-10 items-center justify-between sm:justify-start gap-2.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-muted)] px-3 py-0 shadow-2xs">
               <div className="flex items-center gap-2">
                 <Clock size={15} className="text-[color:var(--primary)] shrink-0" />
                 <span className="text-xs font-mono font-black tracking-wide text-[color:var(--text)]">
                   {formattedTimeWib} <span className="text-[10px] font-normal text-[color:var(--text-muted)]">WIB</span>
                 </span>
               </div>
-              <span className="text-[10px] text-[color:var(--text-muted)] font-medium">
+              <span className="whitespace-nowrap text-[10px] text-[color:var(--text-muted)] font-medium">
                 {formattedDateWib}
               </span>
             </div>
@@ -176,7 +176,7 @@ export default function AdminDashboardPage() {
             <div className="flex items-center gap-2">
               <div
                 className={cn(
-                  "flex-1 sm:flex-initial flex items-center gap-2.5 rounded-xl border px-3 py-1.5 sm:py-2 shadow-2xs transition-colors min-w-0",
+                  "flex h-10 flex-1 items-center gap-2.5 rounded-xl border px-3 py-0 shadow-2xs transition-colors min-w-0 sm:flex-initial",
                   isAdminRole
                     ? "border-rose-500/30 bg-rose-500/10 dark:bg-rose-950/20"
                     : "border-blue-500/30 bg-blue-500/10 dark:bg-blue-950/20"
@@ -184,7 +184,7 @@ export default function AdminDashboardPage() {
               >
                 <div
                   className={cn(
-                    "flex h-7 w-7 items-center justify-center rounded-lg border shrink-0",
+                    "flex h-6 w-6 items-center justify-center rounded-lg border shrink-0",
                     isAdminRole
                       ? "bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/30"
                       : "bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/30"
@@ -192,13 +192,13 @@ export default function AdminDashboardPage() {
                 >
                   {isAdminRole ? <GrUserAdmin className="w-3.5 h-3.5" /> : <User size={15} />}
                 </div>
-                <div className="text-left min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[color:var(--text)] truncate max-w-[120px] sm:max-w-[140px]">
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-left">
+                  <p className="max-w-[120px] truncate text-xs font-bold leading-4 text-[color:var(--text)] sm:max-w-[140px]">
                     {user?.name || user?.email || (isAdminRole ? "Administrator" : "Operator Posko")}
                   </p>
                   <span
                     className={cn(
-                      "inline-block text-[9px] font-extrabold uppercase tracking-wider leading-none",
+                      "block text-[9px] font-extrabold uppercase tracking-wider leading-3",
                       isAdminRole
                         ? "text-rose-600 dark:text-rose-400"
                         : "text-blue-600 dark:text-blue-400"
@@ -214,7 +214,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 onClick={handleRefreshAll}
                 disabled={isRefreshing}
-                className="flex h-10 w-10 sm:h-auto sm:w-auto sm:px-3 sm:py-2 items-center justify-center gap-1.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-xs font-bold text-[color:var(--text)] shadow-2xs hover:bg-[color:var(--surface-muted)] transition-all cursor-pointer shrink-0 disabled:opacity-50"
+                className="flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-xs font-bold text-[color:var(--text)] shadow-2xs hover:bg-[color:var(--surface-muted)] transition-all cursor-pointer shrink-0 disabled:opacity-50 sm:w-auto sm:px-3"
                 title="Segarkan seluruh data BMKG, IoT, dan Riwayat Alert"
               >
                 <RefreshCw
