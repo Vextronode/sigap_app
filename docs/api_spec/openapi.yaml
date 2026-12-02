@@ -132,6 +132,8 @@ paths:
     $ref: './paths/notifications.yaml#/logs'
   /protected/notifications/subscribers/count:
     $ref: './paths/notifications.yaml#/subscribers-count'
+  /protected/notifications/simulate:
+    $ref: './paths/notifications.yaml#/simulate'
 
   # -- Konten -------------------------------------------------------------
   /public/evacuation-routes:

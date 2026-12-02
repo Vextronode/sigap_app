@@ -469,3 +469,33 @@ Opsi 3:
 - Server yang berjalan sebelum keputusan ini cukup menambahkan `SIGAP_MODE` ke `sigap.env`; data yang ada tidak diubah.
 - Fitur khusus demo pada aplikasi, seperti simulasi notifikasi, memerlukan keputusan tersendiri.
 
+---
+
+## ADR-056: Simulasi Notifikasi untuk Demo Diaktifkan Lewat Environment
+
+### Latar Belakang Keputusan
+PR #140 menambahkan tombol simulasi notifikasi di dashboard admin untuk presentasi, yang mengirim notifikasi "[SIMULASI]" ke seluruh perangkat yang berlangganan. Tinjauan menemukan bahwa di production fitur ini mengirim notifikasi uji ke ponsel warga, dapat dipicu operator, hanya dibatasi jeda di frontend, menggantikan peringatan sungguhan di tray karena memakai penanda yang sama, dan mencatat dirinya sebagai notifikasi terakhir sehingga notifikasi kembali aman setelah SIAGA dapat tidak terkirim (ADR-047). ADR-055 menetapkan bahwa aplikasi tidak membaca mode deploy.
+
+### Alternatif yang Dipertimbangkan
+1. Simulasi selalu aktif dengan perbaikan bug saja.
+2. Simulasi hanya dikirim ke perangkat admin yang menekan tombol.
+3. Simulasi diaktifkan deployer lewat environment, dengan penolakan pada mode production oleh `sigap.sh`.
+
+### Keputusan yang Dipilih
+Opsi 3:
+- Backend menjalankan simulasi hanya bila `NOTIFICATION_SIMULATION_ENABLED=true`; `sigap.sh` menolak nilai tersebut pada folder bermode production.
+- Simulasi khusus role admin, dengan jeda 60 detik di backend yang berlaku untuk seluruh admin.
+- Simulasi tidak memperbarui catatan notifikasi terakhir di memori, dan log bertanda `MANUAL_SIMULATION` dilewati saat catatan itu dibaca dari database.
+- Payload membawa penanda tray `sigap-simulasi` dan gambar milik SIGAP.
+- Saat simulasi tidak aktif atau pengguna bukan admin, tombol tetap tampil dalam keadaan nonaktif beserta alasannya.
+
+### Alasan Pemilihan
+- Opsi 1 tetap mengirim notifikasi uji ke warga, sehingga peringatan sungguhan berisiko diabaikan.
+- Opsi 2 tidak memenuhi kebutuhan presentasi, yaitu notifikasi tampil di ponsel audiens.
+- Opsi 3 menjaga prinsip ADR-055: perbedaan demo dan production diatur deployer, dan pengaman production berada di `sigap.sh`.
+
+### Dampak Terhadap Sistem
+- Endpoint baru `GET /api/protected/notifications/simulate` untuk status simulasi dan sisa jeda.
+- Jeda simulasi disimpan di memori proses backend dan kembali nol saat backend dimulai ulang.
+- Stack yang menjalankan backend tanpa `sigap.sh` tidak mendapat penolakan mode; nilai bawaan variabel ini adalah nonaktif.
+
