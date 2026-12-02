@@ -70,7 +70,8 @@ Data (hanya mode DB local)
 
 Mode deploy: SIGAP_MODE=demo|production di deploy/sigap.env wajib diisi. Mode dikunci per
 folder pada perintah pertama (.state/mode); perbedaan dengan sigap.env ditolak sampai set-mode.
-Mode demo tidak boleh mengaktifkan integrasi SID.
+Mode demo tidak boleh mengaktifkan integrasi SID; mode production tidak boleh mengaktifkan
+simulasi notifikasi (NOTIFICATION_SIMULATION_ENABLED).
 
 File konfigurasi (salin dari *.example, chmod 600):
   deploy/compose.env           variabel compose (proyek, tag awal, port host)
@@ -116,6 +117,11 @@ load_mode() {
   fi
   if [[ "$SIGAP_MODE" == "demo" && "$(env_get "$APP_ENV" SID_INTEGRATION_ENABLED | lower_value)" == "true" ]]; then
     die "Mode demo tidak boleh mengirim peringatan ke SID: isi SID_INTEGRATION_ENABLED=false di deploy/sigap.env."
+  fi
+  local simulation
+  simulation="$(env_get "$APP_ENV" NOTIFICATION_SIMULATION_ENABLED | lower_value)"
+  if [[ "$SIGAP_MODE" == "production" && ( "$simulation" == "true" || "$simulation" == "1" ) ]]; then
+    die "Mode production tidak boleh mengaktifkan simulasi notifikasi: hapus NOTIFICATION_SIMULATION_ENABLED atau isi false (ADR-056)."
   fi
 }
 
