@@ -85,6 +85,12 @@ const formatSchema = z.object({
   VAPID_SUBJECT: optionalNonBlank,
   LOG_FORMAT: optionalNonBlank,
 
+  // Simulasi notifikasi untuk demo (ADR-056); sigap.sh menolak true pada mode production.
+  NOTIFICATION_SIMULATION_ENABLED: z.preprocess(
+    blankToUndefined,
+    z.enum(["true", "false", "1", "0"], { message: "harus berupa boolean ('true' atau 'false')" }).optional()
+  ),
+
   // Integrasi SIDUTama (sid-sigap.md)
   SID_INTEGRATION_ENABLED: z.preprocess(
     blankToUndefined,

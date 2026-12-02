@@ -57,13 +57,24 @@ protectedNotificationRouter.post(
 );
 
 /**
+ * GET /api/protected/notifications/simulate
+ * Status simulasi notifikasi (aktif atau tidak, sisa jeda) untuk panel admin dan operator.
+ */
+protectedNotificationRouter.get(
+  "/simulate",
+  authMiddleware,
+  NotificationController.simulationStatus
+);
+
+/**
  * POST /api/protected/notifications/simulate
- * Memicu simulasi notifikasi gempa Pangandaran ke seluruh perangkat subscriber aktif (PWA).
- * Dapat diakses oleh Administrator maupun Operator untuk keperluan demo pameran/sidang.
+ * Simulasi notifikasi ke seluruh subscriber; hanya Administrator, dan hanya bila
+ * NOTIFICATION_SIMULATION_ENABLED=true (ADR-056).
  */
 protectedNotificationRouter.post(
   "/simulate",
   authMiddleware,
+  requireRole("admin"),
   NotificationController.simulate
 );
 

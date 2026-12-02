@@ -222,14 +222,45 @@ export class NotificationController {
   }
 
   /**
+   * GET /api/protected/notifications/simulate
+   * Status simulasi notifikasi untuk panel admin (ADR-056).
+   */
+  static async simulationStatus(_req: Request, res: Response) {
+    const response: ApiSuccessResponse<ReturnType<typeof NotificationService.getSimulationStatus>> = {
+      success: true,
+      message: "Status simulasi notifikasi.",
+      data: NotificationService.getSimulationStatus(),
+    };
+    return res.json(response);
+  }
+
+  /**
    * POST /api/protected/notifications/simulate
-   * Memicu simulasi notifikasi Web Push gempa Pangandaran untuk keperluan demo/pameran.
-   * Tidak mengubah status alert utama di database.
+   * Mengirim notifikasi simulasi gempa Pangandaran ke seluruh subscriber (ADR-056). Hanya
+   * berjalan bila NOTIFICATION_SIMULATION_ENABLED=true; tidak mengubah alert.
    */
   static async simulate(_req: Request, res: Response) {
     try {
-      const subscriberCount = await NotificationService.getSubscriberCount();
-      if (subscriberCount === 0) {
+      const outcome = await NotificationService.runSimulation();
+
+      if (outcome.status === "disabled") {
+        const response: ApiErrorResponse = {
+          success: false,
+          message: "Simulasi notifikasi tidak aktif di server ini.",
+          errors: ["Simulasi notifikasi hanya dapat dijalankan bila NOTIFICATION_SIMULATION_ENABLED=true."],
+        };
+        return res.status(403).json(response);
+      }
+      if (outcome.status === "cooldown") {
+        res.set("Retry-After", String(outcome.retryAfterSeconds));
+        const response: ApiErrorResponse = {
+          success: false,
+          message: `Simulasi baru saja dikirim. Coba lagi dalam ${outcome.retryAfterSeconds} detik.`,
+          errors: ["Jeda antar-simulasi 60 detik."],
+        };
+        return res.status(429).json(response);
+      }
+      if (outcome.status === "no-subscribers") {
         const response: ApiErrorResponse = {
           success: false,
           message: "Belum ada perangkat yang mengaktifkan notifikasi.",
@@ -238,8 +269,7 @@ export class NotificationController {
         return res.status(400).json(response);
       }
 
-      const result = await NotificationService.dispatchSimulation();
-
+      const { result } = outcome;
       const response: ApiSuccessResponse<typeof result> = {
         success: true,
         message: `Simulasi notifikasi berhasil dikirimkan ke ${result.sent}/${result.total} perangkat.`,
