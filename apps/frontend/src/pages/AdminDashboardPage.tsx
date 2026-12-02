@@ -282,6 +282,9 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
+      {/* Monitor konektivitas ditempatkan sebelum ringkasan metrik operasional. */}
+      <SystemConnectivitySection />
+
       {/* 2. Active Incident Bar (Kondisional: muncul saat ada insiden aktif) */}
       <ActiveIncidentBar
         alert={alertQuery.data ?? null}
@@ -300,66 +303,60 @@ export default function AdminDashboardPage() {
         isLoading={alertQuery.isLoading || subscribersQuery.isLoading}
       />
 
-      {/* 4. Main Command Center Workspace (2 Kolom Desktop: 7 col kiri / 5 col kanan) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Kolom Kiri: Pemantauan Visual Telemetri (Col-span 7) */}
-        <div className="space-y-6 lg:col-span-7">
-          {/* Monitoring Gempa Bumi & Shakemap */}
-          <section aria-labelledby="earthquake-command">
-            <SectionHeader
-              id="earthquake-command"
-              title="Monitoring Gempa Pangandaran & Shakemap"
-              icon={<TriangleAlert size={20} />}
-            />
-            <div className="mt-2 space-y-4">
-              <EarthquakeCard
-                title="Info Gempa Pangandaran"
-                earthquake={pangandaranEarthquakeQuery.data ?? null}
-                isLoading={pangandaranEarthquakeQuery.isLoading}
-                isError={pangandaranEarthquakeQuery.isError}
-                historicalEarthquake={pangandaranHistoryQuery.data ?? null}
-                showSourceLink={true}
-              />
-
-              <TsunamiCard
-                tsunami={tsunamiQuery.data ?? null}
-                isLoading={tsunamiQuery.isLoading}
-                isError={tsunamiQuery.isError}
-              />
-            </div>
-          </section>
-
-          {/* Monitor Konektivitas Sistem */}
-          <SystemConnectivitySection />
-        </div>
-
-        {/* Kolom Kanan: Panel Kendali Cepat Operator & Cuaca Desa (Col-span 5) */}
-        <div className="space-y-6 lg:col-span-5">
-          {/* Panel Akses Cepat Admin */}
-          <section aria-labelledby="command-panel">
-            <SectionHeader
-              id="command-panel"
-              title="Pintasan Cepat Admin"
-              icon={<Zap size={20} />}
-            />
-            <div className="mt-2">
-              <AdminQuickActionsPanel />
-            </div>
-          </section>
-
-          {/* Kondisi Cuaca Balai Desa Cibenda & Prakiraan Cuaca 5 Hari */}
-          <WeatherSection
-            weather={weatherQuery.data ?? null}
-            forecast={forecastQuery.data ?? []}
-            isWeatherLoading={weatherQuery.isLoading}
-            isWeatherError={weatherQuery.isError}
-            isForecastLoading={forecastQuery.isLoading}
-            isForecastError={forecastQuery.isError}
-            showForecast={true}
-            showSourceLink={true}
+      {/* 4. Area pemantauan utama */}
+      <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-2">
+        <section
+          className="xl:col-start-1 xl:row-start-1"
+          aria-labelledby="earthquake-command"
+        >
+          <SectionHeader
+            id="earthquake-command"
+            title="Monitoring Gempa Pangandaran & Shakemap"
+            icon={<TriangleAlert size={20} />}
           />
-        </div>
+          <div className="mt-2">
+            <EarthquakeCard
+              title="Info Gempa Pangandaran"
+              earthquake={pangandaranEarthquakeQuery.data ?? null}
+              isLoading={pangandaranEarthquakeQuery.isLoading}
+              isError={pangandaranEarthquakeQuery.isError}
+              historicalEarthquake={pangandaranHistoryQuery.data ?? null}
+              showSourceLink={true}
+            />
+          </div>
+        </section>
+
+        <section
+          className="flex h-full flex-col xl:col-start-2 xl:row-start-1"
+          aria-labelledby="command-panel"
+        >
+          <SectionHeader
+            id="command-panel"
+            title="Pintasan Cepat Admin"
+            icon={<Zap size={20} />}
+          />
+          <AdminQuickActionsPanel />
+        </section>
       </div>
+
+      {/* Status tsunami menggunakan lebar penuh dengan tinggi konten alaminya. */}
+      <TsunamiCard
+        tsunami={tsunamiQuery.data ?? null}
+        isLoading={tsunamiQuery.isLoading}
+        isError={tsunamiQuery.isError}
+      />
+
+      {/* Kondisi cuaca dan prakiraan menggunakan lebar penuh dashboard. */}
+      <WeatherSection
+        weather={weatherQuery.data ?? null}
+        forecast={forecastQuery.data ?? []}
+        isWeatherLoading={weatherQuery.isLoading}
+        isWeatherError={weatherQuery.isError}
+        isForecastLoading={forecastQuery.isLoading}
+        isForecastError={forecastQuery.isError}
+        showForecast={true}
+        showSourceLink={true}
+      />
 
       {/* Modal Simulasi Notifikasi Gempa */}
       {isSimulationOpen && (
