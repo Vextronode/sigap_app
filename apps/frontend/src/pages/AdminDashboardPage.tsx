@@ -7,7 +7,7 @@ import {
   Zap,
 } from "lucide-react";
 import { GrUserAdmin } from "react-icons/gr";
-import { MdNotificationsActive } from "react-icons/md";
+import { MdNotificationsActive, MdNotificationsOff } from "react-icons/md";
 
 import { SectionHeader } from "../components/common/SectionHeader";
 import { EarthquakeCard } from "../features/dashboard/components/EarthquakeCard";
@@ -28,6 +28,7 @@ import { useWeather } from "../features/dashboard/hooks/useWeather";
 import { useForecast } from "../features/dashboard/hooks/useForecast";
 import { useDeviceStatus } from "../features/dashboard/hooks/useDeviceStatus";
 import { usePushSubscribers } from "../features/admin/hooks/usePushSubscribers";
+import { useSimulationStatus } from "../features/admin/hooks/useSimulationStatus";
 import { useAlertStats } from "../features/alerts/hooks/useAlertVerification";
 import { useAuthStore } from "../stores/authStore";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -60,6 +61,13 @@ export default function AdminDashboardPage() {
   const alertStatsQuery = useAlertStats();
   const subscribersQuery = usePushSubscribers();
   const [isSimulationOpen, setIsSimulationOpen] = useState(false);
+  const simulationStatusQuery = useSimulationStatus();
+  // Nonaktif selama status belum termuat, bila server tidak mengaktifkannya, atau bukan admin.
+  const simulationUnavailableReason = !simulationStatusQuery.data?.enabled
+    ? "Simulasi tidak aktif di server ini"
+    : !isAdminRole
+      ? "Hanya Administrator yang dapat menjalankan simulasi"
+      : null;
 
   // Digital live clock WIB
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -221,6 +229,32 @@ export default function AdminDashboardPage() {
 
         {/* Tombol Simulasi Notifikasi Gempa (Kuning SIGAP) */}
         <div className="mt-4 pt-3.5 border-t border-[color:var(--border)]">
+          {simulationUnavailableReason ? (
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            className="w-full flex items-center justify-between p-3 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 text-left cursor-not-allowed"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700">
+                <MdNotificationsOff size={20} className="text-slate-400 dark:text-slate-500" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-black text-slate-500 dark:text-slate-400 truncate">
+                  Simulasi Notifikasi Gempa
+                </p>
+                <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-500 truncate mt-0.5">
+                  {simulationUnavailableReason}
+                </p>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0 border border-slate-300 dark:border-slate-700 ml-2">
+              Tidak Aktif
+            </span>
+          </button>
+          ) : (
           <button
             type="button"
             onClick={() => setIsSimulationOpen(true)}
@@ -232,7 +266,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">
-                  Simulasi Notifikasi Gempa.
+                  Simulasi Notifikasi Gempa
                 </p>
                 <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 truncate mt-0.5">
                   Uji coba notifikasi Gempa kepada pengguna ({subscribersQuery.data ?? 0} perangkat terhubung)
@@ -244,6 +278,7 @@ export default function AdminDashboardPage() {
               Simulasi
             </span>
           </button>
+          )}
         </div>
       </header>
 
@@ -327,11 +362,15 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Modal Simulasi Notifikasi Gempa */}
+      {isSimulationOpen && (
       <SimulationModal
         isOpen={isSimulationOpen}
         onClose={() => setIsSimulationOpen(false)}
         subscriberCount={subscribersQuery.data ?? 0}
+        initialCooldown={simulationStatusQuery.data?.retryAfterSeconds ?? 0}
+        onSent={() => simulationStatusQuery.refetch()}
       />
+      )}
     </div>
   );
 }

@@ -7,18 +7,28 @@ import {
   Radio,
 } from "lucide-react";
 import { MdNotificationsActive } from "react-icons/md";
+import axios from "axios";
 import { notificationService } from "../../../services/notificationService";
+
+/** Jeda antar-simulasi, sama dengan batas backend (ADR-056). */
+const SIMULATION_COOLDOWN_SECONDS = 60;
 
 interface SimulationModalProps {
   isOpen: boolean;
   onClose: () => void;
   subscriberCount?: number;
+  /** Sisa jeda dari server saat modal dibuka (detik); modal di-mount ulang setiap dibuka. */
+  initialCooldown?: number;
+  /** Dipanggil setelah simulasi terkirim, mis. untuk memuat ulang status simulasi. */
+  onSent?: () => void;
 }
 
 export const SimulationModal: React.FC<SimulationModalProps> = ({
   isOpen,
   onClose,
   subscriberCount = 0,
+  initialCooldown = 0,
+  onSent,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<{
@@ -27,7 +37,8 @@ export const SimulationModal: React.FC<SimulationModalProps> = ({
     failed: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
+  // Modal di-mount saat dibuka, sehingga jeda yang masih berjalan di server langsung berlaku.
+  const [cooldown, setCooldown] = useState(initialCooldown);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [toastProgress, setToastProgress] = useState(100);
 
@@ -94,14 +105,18 @@ export const SimulationModal: React.FC<SimulationModalProps> = ({
       setResult(data);
       setShowSuccessToast(true);
       setToastProgress(100);
-      setCooldown(10); // 10 detik proteksi cooldown agar tidak double click
+      setCooldown(SIMULATION_COOLDOWN_SECONDS);
+      onSent?.();
     } catch (err: unknown) {
       console.error("[SimulationModal] Error sending simulation:", err);
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Gagal memproses pengiriman simulasi notifikasi ke server.";
-      setError(msg);
+      if (axios.isAxiosError(err)) {
+        const retryAfter = Number(err.response?.headers?.["retry-after"]);
+        if (err.response?.status === 429 && Number.isFinite(retryAfter)) setCooldown(retryAfter);
+      }
+      const apiMessage = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      setError(apiMessage ?? "Gagal memproses pengiriman simulasi notifikasi ke server.");
     } finally {
       setIsLoading(false);
     }
@@ -219,7 +234,7 @@ export const SimulationModal: React.FC<SimulationModalProps> = ({
                   • Bertanda resmi <strong className="text-slate-900 dark:text-slate-100">[SIMULASI]</strong> tanpa kata-kata darurat yang menakutkan.
                 </p>
                 <p>
-                  • <strong className="text-emerald-600 dark:text-emerald-400">Aman:</strong> Tidak mengubah status alert utama di portal warga maupun data sensor telemetri.
+                  • <strong className="text-emerald-600 dark:text-emerald-400">Aman:</strong> Tidak mengubah status alert utama di portal warga.
                 </p>
               </div>
             </div>

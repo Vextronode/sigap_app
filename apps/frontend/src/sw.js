@@ -81,7 +81,8 @@ self.addEventListener("push", (event) => {
       // di tray (tidak menumpuk). renotify: true wajib ada bersama tag supaya
       // saat level naik (YELLOW→ORANGE→RED), getar+bunyi tetap ulang meskipun
       // tag-nya sama — tanpa renotify, update senyap saja.
-      tag: "sigap-alert",
+      // Simulasi membawa penanda sendiri agar tidak menggantikan peringatan sungguhan.
+      tag: payload.tag || "sigap-alert",
       renotify: true,
       // Notifikasi tidak hilang otomatis sampai warga tap/dismiss manual.
       // Nilai true/false dikontrol backend per level (lihat notification.service.ts).

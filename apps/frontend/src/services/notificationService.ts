@@ -46,6 +46,13 @@ export const notificationService = {
     }
   },
 
+  getSimulationStatus: async (): Promise<{ enabled: boolean; retryAfterSeconds: number }> => {
+    const response = await apiClient.get<
+      ApiResponse<{ enabled: boolean; retryAfterSeconds: number }>
+    >(protectedPath("/notifications/simulate"));
+    return response.data.data;
+  },
+
   simulate: async (): Promise<{ total: number; sent: number; failed: number }> => {
     const response = await apiClient.post<
       ApiResponse<{ total: number; sent: number; failed: number }>
