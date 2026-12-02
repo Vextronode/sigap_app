@@ -48,21 +48,29 @@ Operasi
   logs [service]            Ikuti log (200 baris terakhir)
   status                    Tag aktif/sebelumnya, status container, 10 baris deploy.log
   migrate                   Backup (mode local), tampilkan migrasi pending, konfirmasi, jalankan
-  seed                      Isi data awal yang belum ada: role, permission, akun admin, data inti desa
-                            (perlu konfirmasi). Tidak menimpa data yang sudah ada.
+  seed                      Isi data awal yang belum ada sesuai SIGAP_MODE (konfirmasi: ketik nama mode).
+                            demo: role, permission, admin, perangkat, data inti desa contoh, data contoh
+                            gempa dan alert. production: role, permission, admin, dan perangkat saja.
+                            Tidak menimpa data yang sudah ada.
                             Opsi env: SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD (akun baru; akun yang sudah
-                            ada hanya di-reset bila diisi; kosong = password acak ditampilkan sekali),
-                            SEED_SAMPLE_DATA=true|false (default false; ditolak di production)
+                            ada hanya di-reset bila diisi; kosong = password acak ditampilkan sekali)
   health                   Cek /api/healthz dan /api/readyz lewat port web
   smoke                     health + beberapa endpoint publik dan halaman SPA
   shell <service>           Buka shell (sh) di container service
+  set-mode demo|production  Ganti mode terkunci folder ini setelah SIGAP_MODE di sigap.env diubah
+                            (perlu konfirmasi; database tidak diubah)
 
 Data (hanya mode DB local)
   backup [label]            pg_dump -Fc ke deploy/backups/ beserta .sha256
   restore <file.dump>       Verifikasi sha256, stop backend, restore, start, smoke (perlu konfirmasi)
   clear-history             Kosongkan riwayat alert dan log notifikasi serta perangkat lama ESP32-01,
-                            mis. sebelum launch (perlu konfirmasi; backend dan web di-restart)
-  reset                     HAPUS stack beserta volume DB (perlu konfirmasi)
+                            mis. sebelum launch (perlu konfirmasi; di mode production juga ketik
+                            'production'; backend dan web di-restart)
+  reset                     HAPUS stack beserta volume DB (perlu konfirmasi; ditolak di mode production)
+
+Mode deploy: SIGAP_MODE=demo|production di deploy/sigap.env wajib diisi. Mode dikunci per
+folder pada perintah pertama (.state/mode); perbedaan dengan sigap.env ditolak sampai set-mode.
+Mode demo tidak boleh mengaktifkan integrasi SID.
 
 File konfigurasi (salin dari *.example, chmod 600):
   deploy/compose.env           variabel compose (proyek, tag awal, port host)
@@ -84,6 +92,46 @@ state_get() {
 state_set() {
   mkdir -p "$STATE_DIR"
   echo "$2" > "$STATE_DIR/$1"
+}
+
+lower_value() { tr -d '[:space:]' | tr '[:upper:]' '[:lower:]'; }
+
+# ---------------------------------------------------------------------------
+# Mode deploy (demo | production) dari SIGAP_MODE di sigap.env, dikunci per folder di
+# .state/mode agar folder production tidak berubah menjadi demo karena salah edit (ADR-055).
+# ---------------------------------------------------------------------------
+SIGAP_MODE=""
+load_mode() {
+  local locked
+  SIGAP_MODE="$(env_get "$APP_ENV" SIGAP_MODE | lower_value)"
+  [[ "$SIGAP_MODE" == "demo" || "$SIGAP_MODE" == "production" ]] \
+    || die "SIGAP_MODE di deploy/sigap.env wajib diisi demo atau production."
+  locked="$(state_get mode)"
+  if [[ -z "$locked" ]]; then
+    state_set mode "$SIGAP_MODE"
+    log_event "MODE_LOCK $SIGAP_MODE"
+    info "Folder deploy ini dikunci ke mode $SIGAP_MODE."
+  elif [[ "$locked" != "$SIGAP_MODE" ]]; then
+    die "SIGAP_MODE=$SIGAP_MODE berbeda dengan mode terkunci folder ini ($locked). Bila disengaja: bash deploy/sigap.sh set-mode $SIGAP_MODE"
+  fi
+  if [[ "$SIGAP_MODE" == "demo" && "$(env_get "$APP_ENV" SID_INTEGRATION_ENABLED | lower_value)" == "true" ]]; then
+    die "Mode demo tidak boleh mengirim peringatan ke SID: isi SID_INTEGRATION_ENABLED=false di deploy/sigap.env."
+  fi
+}
+
+cmd_set_mode() {
+  local target="${1:-}" configured locked
+  [[ "$target" == "demo" || "$target" == "production" ]] || die "Pakai: set-mode demo|production"
+  require_file "$APP_ENV"
+  configured="$(env_get "$APP_ENV" SIGAP_MODE | lower_value)"
+  [[ "$configured" == "$target" ]] || die "Ubah dulu SIGAP_MODE=$target di deploy/sigap.env."
+  locked="$(state_get mode)"
+  [[ "$locked" != "$target" ]] || { info "Mode folder ini sudah $target."; return 0; }
+  warn "Mode folder ini diubah dari ${locked:-<belum terkunci>} ke $target. Isi database tidak diubah."
+  confirm "$target" "" || die "Dibatalkan."
+  state_set mode "$target"
+  log_event "SET_MODE $target previous=${locked:-none}"
+  info "Mode folder ini: $target."
 }
 
 log_event() {
@@ -216,6 +264,7 @@ preflight() {
   require_file "$COMPOSE_ENV"
   require_file "$APP_ENV"
   check_placeholders "$COMPOSE_ENV"
+  load_mode
   apply_db_mode
   [[ "$stage" == "build" ]] && return 0
 
@@ -327,19 +376,24 @@ run_migrate() {
 }
 
 # Seed data awal memakai image migrate (sudah berisi tsx dan prisma/seed.ts).
-# SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_SAMPLE_DATA diteruskan dari shell bila di-set.
+# SEED_ADMIN_EMAIL dan SEED_ADMIN_PASSWORD diteruskan dari shell bila di-set; SIGAP_MODE dari sigap.env.
 # Output seed tidak ditulis ke deploy.log karena bisa memuat password admin.
 cmd_seed() {
   ensure_db_up
   if has_pending_migrations; then
     die "Ada migrasi pending. Jalankan 'migrate' atau 'deploy <tag> --migrate' lebih dulu."
   fi
-  confirm "ya" "Seed akan membuat role, permission, akun admin, dan data inti desa yang belum ada." || die "Dibatalkan."
+  if [[ "$SIGAP_MODE" == "demo" ]]; then
+    info "Seed mode DEMO: role, permission, admin, perangkat, data inti desa contoh, dan data contoh gempa dan alert."
+  else
+    info "Seed mode PRODUCTION: role, permission, admin, dan perangkat. Data inti desa diisi lewat panel admin."
+  fi
+  confirm "$SIGAP_MODE" "Data yang sudah ada tidak ditimpa." || die "Dibatalkan."
   # Notifikasi update npm dimatikan agar tidak menutupi kotak kredensial di akhir output.
   compose run --rm --no-deps -e NPM_CONFIG_UPDATE_NOTIFIER=false \
-    -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD -e SEED_SAMPLE_DATA \
+    -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD -e "SIGAP_MODE=$SIGAP_MODE" \
     migrate npx tsx prisma/seed.ts
-  log_event "SEED tag=$SIGAP_IMAGE_TAG sample_data=${SEED_SAMPLE_DATA:-false}"
+  log_event "SEED tag=$SIGAP_IMAGE_TAG mode=$SIGAP_MODE"
 }
 
 cmd_backup() {
@@ -400,6 +454,7 @@ cmd_deploy() {
   previous="$(state_get current_tag)"
   use_tag "$tag"
   preflight
+  info "MODE: ${SIGAP_MODE^^}"
 
   if (( build )); then
     if [[ "$(git -C "$REPO_DIR" describe --tags --exact-match 2>/dev/null || true)" != "$tag" ]]; then
@@ -468,6 +523,7 @@ cmd_up() {
 }
 
 cmd_status() {
+  echo "MODE          : ${SIGAP_MODE^^}"
   echo "Tag aktif     : $(state_get current_tag || true)"
   echo "Tag sebelumnya: $(state_get previous_tag || true)"
   echo "Mode DB       : $DB_MODE"
@@ -488,6 +544,9 @@ cmd_clear_history() {
     || die "Gagal membaca jumlah data."
   warn "clear-history akan MENGHAPUS permanen: $counts."
   confirm "kosongkan" "" || die "Dibatalkan."
+  if [[ "$SIGAP_MODE" == "production" ]]; then
+    confirm "production" "Ini database PRODUCTION." || die "Dibatalkan."
+  fi
   compose stop web backend
   compose_raw exec -T db psql -v ON_ERROR_STOP=1 -U "$user" -d "$db" <<'SQL' || { compose up -d --wait backend web; die "Penghapusan gagal; data tidak berubah."; }
 BEGIN;
@@ -503,6 +562,7 @@ SQL
 
 cmd_reset() {
   require_local_db
+  [[ "$SIGAP_MODE" != "production" ]] || die "reset ditolak pada mode production (database warga). Gunakan backup/restore."
   warn "reset akan MENGHAPUS semua container DAN volume DB (data hilang permanen)."
   confirm "reset" "" || die "Dibatalkan."
   compose down -v --remove-orphans
@@ -534,6 +594,7 @@ main() {
     backup)  use_tag; preflight; cmd_backup "$@" ;;
     restore) use_tag; preflight; cmd_restore "$@" ;;
     reset)   use_tag; preflight build; cmd_reset ;;
+    set-mode) cmd_set_mode "$@" ;;
     clear-history) use_tag; preflight; cmd_clear_history ;;
     help|-h|--help) usage ;;
     *) usage; die "Perintah tidak dikenal: $command" ;;
