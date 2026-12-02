@@ -159,6 +159,7 @@ Satu tag rilis dapat dijalankan sebagai dua stack terpisah, masing-masing dari f
 | Integrasi SID | Wajib mati (`SID_INTEGRATION_ENABLED=false`) | Sesuai konfigurasi |
 | `reset` | Diizinkan dengan konfirmasi | Ditolak |
 | `clear-history` | Konfirmasi `kosongkan` | Konfirmasi `kosongkan` dan `production` |
+| Simulasi notifikasi | Boleh diaktifkan (`NOTIFICATION_SIMULATION_ENABLED=true`) | Ditolak bila diaktifkan |
 
 - Mode dikunci per folder pada perintah `sigap.sh` pertama (`deploy/.state/mode`). Bila `SIGAP_MODE` kemudian berbeda, semua perintah ditolak sampai `set-mode` dijalankan.
 - Dua stack di satu server memakai `SIGAP_PROJECT` dan `SIGAP_HTTP_PORT` berbeda di `compose.env`, sehingga container, volume, dan database terpisah.

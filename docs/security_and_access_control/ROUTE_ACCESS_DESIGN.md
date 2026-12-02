@@ -80,6 +80,8 @@ Nilai `x-device-token` dibandingkan dengan satu kunci bersama `DEVICE_SHARED_KEY
 | Kirim manual | POST `/api/protected/notifications/dispatch` | Protected | Role `admin` |
 | Riwayat pengiriman | GET `/api/protected/notifications/logs` | Protected | Token valid |
 | Jumlah subscriber | GET `/api/protected/notifications/subscribers/count` | Protected | Token valid |
+| Status simulasi | GET `/api/protected/notifications/simulate` | Protected | Token valid |
+| Kirim simulasi | POST `/api/protected/notifications/simulate` | Protected | Role `admin`; hanya bila `NOTIFICATION_SIMULATION_ENABLED=true` |
 | Status integrasi SID | GET `/api/protected/integrations/sid/status` | Protected | Token valid |
 | Tes koneksi SID | POST `/api/protected/integrations/sid/ping` | Protected | Token valid |
 | Kesehatan sistem | GET `/api/public/system-health`, `/system/health`, `/api/protected/system-health` | Public | - |

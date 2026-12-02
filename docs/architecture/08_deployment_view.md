@@ -47,7 +47,7 @@ Backend berjalan satu replika.
 
 Seluruh operasi dijalankan lewat `deploy/sigap.sh`: deploy per tag dengan rollback otomatis bila smoke test gagal, migrasi, seed, backup dan restore, pengosongan riwayat alert dan log notifikasi, log, serta status. Rincian perintah berada di `README.md`. `simulate:alert` ditolak saat `NODE_ENV=production`.
 
-Setiap folder deploy berjalan dalam mode `demo` atau `production` sesuai `SIGAP_MODE` di `sigap.env` (ADR-055). Mode dikunci per folder di `deploy/.state/mode`, menentukan isi seed, mewajibkan integrasi SID mati pada demo, dan menolak `reset` pada production. Aplikasi tidak membaca mode ini.
+Setiap folder deploy berjalan dalam mode `demo` atau `production` sesuai `SIGAP_MODE` di `sigap.env` (ADR-055). Mode dikunci per folder di `deploy/.state/mode`, menentukan isi seed, mewajibkan integrasi SID mati pada demo, serta menolak `reset` dan simulasi notifikasi pada production. Aplikasi tidak membaca mode ini.
 
 Status scheduler terlihat di dashboard admin dan `/api/public/system-health`. `SCHEDULER_HEARTBEAT_URL` hanya dipanggil setelah siklus sukses, sehingga monitoring eksternal mendeteksi scheduler yang berhenti maupun gagal menyimpan alert. Backend production yang menjalankan scheduler tanpa variabel ini mencetak peringatan saat start.
 
@@ -81,6 +81,7 @@ Daftar lengkap berada di `apps/backend/.env.example` dan `deploy/sigap.env.examp
 | `TRUST_PROXY` | Hop proxy yang dipercaya | Sesuai topologi |
 | `ENABLE_LOCAL_SCHEDULER` | Mengaktifkan scheduler | Staging: `true` |
 | `SIGAP_MODE` | Mode deploy `demo` atau `production`; dibaca `sigap.sh` dan seed | Deploy lewat `sigap.sh` |
+| `NOTIFICATION_SIMULATION_ENABLED` | Mengaktifkan simulasi notifikasi di dashboard admin; ditolak `sigap.sh` pada mode production | Opsional |
 | `SCHEDULER_HEARTBEAT_URL` | Heartbeat ke monitoring eksternal | Opsional |
 | `SID_INTEGRATION_ENABLED`, `SID_API_BASE_URL`, `SID_API_TOKEN` | Pengiriman peringatan ke SIDUTama | Opsional; ketiganya wajib bila integrasi diaktifkan |
 | `SIGAP_PUBLIC_BASE_URL` | Domain `link_url` pada peringatan SID | Opsional |
