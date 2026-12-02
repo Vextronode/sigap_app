@@ -230,54 +230,54 @@ export default function AdminDashboardPage() {
         {/* Tombol Simulasi Notifikasi Gempa (Kuning SIGAP) */}
         <div className="mt-4 pt-3.5 border-t border-[color:var(--border)]">
           {simulationUnavailableReason ? (
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            className="w-full flex items-center justify-between p-3 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 text-left cursor-not-allowed"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700">
-                <MdNotificationsOff size={20} className="text-slate-400 dark:text-slate-500" />
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              className="w-full flex items-center justify-between p-3 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 text-left cursor-not-allowed"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700">
+                  <MdNotificationsOff size={20} className="text-slate-400 dark:text-slate-500" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-black text-slate-500 dark:text-slate-400 truncate">
+                    Simulasi Notifikasi Gempa
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-500 truncate mt-0.5">
+                    {simulationUnavailableReason}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-black text-slate-500 dark:text-slate-400 truncate">
-                  Simulasi Notifikasi Gempa
-                </p>
-                <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-500 truncate mt-0.5">
-                  {simulationUnavailableReason}
-                </p>
-              </div>
-            </div>
 
-            <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0 border border-slate-300 dark:border-slate-700 ml-2">
-              Tidak Aktif
-            </span>
-          </button>
+              <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0 border border-slate-300 dark:border-slate-700 ml-2">
+                Tidak Aktif
+              </span>
+            </button>
           ) : (
-          <button
-            type="button"
-            onClick={() => setIsSimulationOpen(true)}
-            className="w-full flex items-center justify-between p-3 sm:p-3.5 rounded-xl border border-amber-400/60 dark:border-amber-500/50 bg-gradient-to-r from-amber-400/15 via-amber-300/10 to-amber-500/5 dark:from-amber-950/40 dark:via-amber-900/20 dark:to-transparent hover:border-amber-500 hover:from-amber-400/25 hover:via-amber-300/15 transition-all duration-150 shadow-2xs hover:shadow-xs group text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-500/40 shadow-2xs">
-                <MdNotificationsActive size={20} className="text-amber-500 dark:text-amber-400 group-hover:scale-110 transition-transform" />
+            <button
+              type="button"
+              onClick={() => setIsSimulationOpen(true)}
+              className="w-full flex items-center justify-between p-3 sm:p-3.5 rounded-xl border border-amber-400/60 dark:border-amber-500/50 bg-gradient-to-r from-amber-400/15 via-amber-300/10 to-amber-500/5 dark:from-amber-950/40 dark:via-amber-900/20 dark:to-transparent hover:border-amber-500 hover:from-amber-400/25 hover:via-amber-300/15 transition-all duration-150 shadow-2xs hover:shadow-xs group text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-500/40 shadow-2xs">
+                  <MdNotificationsActive size={20} className="text-amber-500 dark:text-amber-400 group-hover:scale-110 transition-transform" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">
+                    Simulasi Notifikasi Gempa
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 truncate mt-0.5">
+                    Uji coba notifikasi Gempa kepada pengguna ({subscribersQuery.data ?? 0} perangkat terhubung)
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors">
-                  Simulasi Notifikasi Gempa
-                </p>
-                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 truncate mt-0.5">
-                  Uji coba notifikasi Gempa kepada pengguna ({subscribersQuery.data ?? 0} perangkat terhubung)
-                </p>
-              </div>
-            </div>
 
-            <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-500 active:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-400 text-slate-950 shrink-0 shadow-2xs transition-colors border border-amber-300 dark:border-amber-400 ml-2">
-              Simulasi
-            </span>
-          </button>
+              <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-500 active:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-400 text-slate-950 shrink-0 shadow-2xs transition-colors border border-amber-300 dark:border-amber-400 ml-2">
+                Simulasi
+              </span>
+            </button>
           )}
         </div>
       </header>
