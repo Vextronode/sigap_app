@@ -438,3 +438,34 @@ Lapisan Indonesia (ADR-051) hanya memuat kotak 94,9-141,1 BT dan 11,2 LS-6,2 LU.
 - Peta yang digeser jauh ke luar Indonesia pada zoom 5 atau lebih masih dapat menampilkan area tanpa data.
 - Lapisan regional tidak disimpan untuk offline, sama dengan lapisan Indonesia.
 
+---
+
+## ADR-055: Mode Deploy Demo dan Production Diatur Deployer
+
+### Latar Belakang Keputusan
+Server staging akan dipromosikan menjadi production, sementara SIGAP juga dibutuhkan untuk presentasi, pelatihan petugas, dan uji coba. Seed sebelumnya mengisi kontak darurat, titik evakuasi, dan panduan contoh yang belum diverifikasi (termasuk nomor kantor desa placeholder) dan alert GREEN buatan bersumber `system`, sedangkan data contoh gempa dan alert diatur terpisah lewat `SEED_SAMPLE_DATA`. Tidak ada pengaman yang mencegah folder deploy production dijalankan dengan perilaku demo, atau sebaliknya.
+
+### Alternatif yang Dipertimbangkan
+1. Dua cabang kode `demo` dan `production`.
+2. Mode di dalam aplikasi: variabel mode dibaca backend, penanda mode di database (tabel baru), endpoint informasi mode, dan fitur yang berbeda per mode.
+3. Mode di lapisan deploy: variabel mode dibaca `sigap.sh` dan seed saja, aplikasi identik di kedua mode.
+
+### Keputusan yang Dipilih
+Opsi 3:
+- `SIGAP_MODE=demo|production` wajib diisi di `deploy/sigap.env` dan dikunci per folder deploy pada perintah pertama di `deploy/.state/mode`. Perbedaan nilai ditolak sampai `sigap.sh set-mode` dijalankan dengan konfirmasi.
+- Seed mengikuti mode: production mengisi role, permission, akun admin, dan perangkat; demo menambahkan data inti desa contoh serta data contoh gempa dan alert. `SEED_SAMPLE_DATA` dan alert GREEN buatan dihapus dari seed.
+- Mode demo menolak integrasi SID aktif. Mode production menolak `reset`, dan `clear-history` meminta konfirmasi tambahan.
+- Konfirmasi `seed` berupa nama mode, dan `status` serta `deploy` menampilkan mode.
+
+### Alasan Pemilihan
+- Dua cabang kode membuat perbaikan harus dibawa dua kali dan demo lama-kelamaan berbeda dari aplikasi yang dipakai warga.
+- Mode di dalam aplikasi memerlukan perubahan skema, endpoint baru, dan percabangan perilaku runtime. Perbedaan yang dibutuhkan saat ini hanya pada data awal dan operasi deploy, yang seluruhnya dijalankan deployer lewat `sigap.sh`.
+- Data inti desa pada production harus berasal dari data terverifikasi, karena kontak darurat dan titik evakuasi adalah informasi keselamatan.
+- Alert GREEN buatan tampil sebagai alert yang berlaku beserta waktu pembuatannya, sehingga banner menampilkan waktu seed, bukan waktu data BMKG terakhir. Saat tabel alert kosong, alert yang berlaku dihitung langsung dari BMKG.
+- Peringatan dari stack demo tidak boleh sampai ke SID, karena SID menampilkannya kepada warga.
+
+### Dampak Terhadap Sistem
+- Aplikasi tidak dapat mendeteksi stack yang diarahkan ke database mode lain; pengaman berada pada folder deploy dan pemisahan stack (`SIGAP_PROJECT`, kunci, dan database berbeda).
+- Server yang berjalan sebelum keputusan ini cukup menambahkan `SIGAP_MODE` ke `sigap.env`; data yang ada tidak diubah.
+- Fitur khusus demo pada aplikasi, seperti simulasi notifikasi, memerlukan keputusan tersendiri.
+
