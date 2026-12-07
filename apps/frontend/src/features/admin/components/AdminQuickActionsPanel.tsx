@@ -92,7 +92,7 @@ export const AdminQuickActionsPanel: React.FC = () => {
   ];
 
   return (
-    <Card className="flex flex-col gap-4 p-4 sm:p-5 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] shadow-xs">
+    <Card className="flex flex-1 flex-col gap-4 p-4 sm:p-5 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] shadow-xs">
       {/* Panel Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--border)] pb-3">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">

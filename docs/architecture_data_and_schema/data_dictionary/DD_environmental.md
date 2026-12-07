@@ -60,7 +60,7 @@ Subscription tidak terikat ke akun pengguna.
 | level | ENUM `AlertLevel` | Level saat dikirim. `GREEN` untuk notifikasi kembali aman | `ORANGE` |
 | title | TEXT | Judul notifikasi | - |
 | body | TEXT | Isi notifikasi | - |
-| triggered_by | TEXT, default `CRON_SCHEDULER` | Pemicu pengiriman | `ADMIN_DISPATCH` |
+| triggered_by | TEXT, default `CRON_SCHEDULER` | Pemicu pengiriman. `MANUAL_SIMULATION` untuk simulasi notifikasi, yang tidak dihitung sebagai notifikasi terakhir untuk notifikasi kembali aman | `ADMIN_DISPATCH` |
 | total_subscribers | INTEGER | Jumlah subscriber tujuan | - |
 | sent_count | INTEGER | Jumlah berhasil | - |
 | failed_count | INTEGER | Jumlah gagal | - |

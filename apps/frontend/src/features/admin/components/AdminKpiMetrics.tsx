@@ -33,7 +33,7 @@ export const AdminKpiMetrics: React.FC<AdminKpiMetricsProps> = ({
 }) => {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
         {[1, 2, 3, 4].map((i) => (
           <Card key={i} className="p-3 sm:p-4.5 border border-[color:var(--border)] bg-[color:var(--surface)] rounded-2xl">
             <Skeleton className="h-3 w-20 sm:w-28 mb-2 sm:mb-3" />
@@ -108,7 +108,7 @@ export const AdminKpiMetrics: React.FC<AdminKpiMetricsProps> = ({
 
   return (
     <div
-      className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4"
       role="region"
       aria-label="Metrik Operasional Utama"
     >

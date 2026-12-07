@@ -8,6 +8,13 @@ import { randomBytes } from "node:crypto";
  * pernah otomatis saat deploy. Aman diulang: hanya membuat data yang belum ada dan tidak
  * menimpa data yang sudah diedit admin.
  *
+ * Isi mengikuti SIGAP_MODE (ADR-055):
+ * - production : role, permission, akun admin, dan perangkat. Data inti desa (kontak darurat,
+ *                titik evakuasi, panduan) diisi admin lewat panel dengan data terverifikasi.
+ * - demo       : isi production ditambah data inti desa contoh serta data contoh bertanggal
+ *                tetap (10 record gempa dan 10 alert gempa).
+ * SIGAP_MODE kosong: demo, kecuali NODE_ENV=production (ditolak; wajib diisi).
+ *
  * Opsi (hanya dibaca script ini, tidak oleh aplikasi):
  * - SEED_ADMIN_EMAIL    : email akun admin awal. Default: admin@cibenda.desa.id.
  * - SEED_ADMIN_PASSWORD : password admin (8-128 karakter). Akun baru dibuat dengan nilai ini.
@@ -15,8 +22,6 @@ import { randomBytes } from "node:crypto";
  *                         akses admin). Bila kosong dan akun belum ada: NODE_ENV=production →
  *                         password acak yang hanya ditampilkan sekali di output; selain itu
  *                         ChangeMe123!. Password dari variabel ini tidak pernah dicetak.
- * - SEED_SAMPLE_DATA    : true|false (default false). true = tambah data contoh bertanggal tetap
- *                         (10 record gempa dan 10 alert gempa). Ditolak saat NODE_ENV=production.
  */
 const DEFAULT_ADMIN_EMAIL = "admin@cibenda.desa.id";
 const DEV_ADMIN_PASSWORD = "ChangeMe123!";
@@ -35,18 +40,17 @@ function readSeedOptions() {
     throw new Error("SEED_ADMIN_PASSWORD: panjang harus 8-128 karakter");
   }
 
-  const sampleRaw = process.env.SEED_SAMPLE_DATA?.trim().toLowerCase();
-  if (sampleRaw && sampleRaw !== "true" && sampleRaw !== "false") {
-    throw new Error("SEED_SAMPLE_DATA: harus true atau false");
-  }
-
   const isProduction = process.env.NODE_ENV === "production";
-  const sampleData = sampleRaw === "true";
-  if (sampleData && isProduction) {
-    throw new Error("SEED_SAMPLE_DATA: data contoh tidak boleh dimasukkan saat NODE_ENV=production");
+  const modeRaw = process.env.SIGAP_MODE?.trim().toLowerCase();
+  if (modeRaw && modeRaw !== "demo" && modeRaw !== "production") {
+    throw new Error("SIGAP_MODE: harus demo atau production");
   }
+  if (!modeRaw && isProduction) {
+    throw new Error("SIGAP_MODE: wajib diisi demo atau production saat NODE_ENV=production");
+  }
+  const mode: "demo" | "production" = modeRaw === "production" ? "production" : "demo";
 
-  return { email, password, sampleData, isProduction };
+  return { email, password, mode, isProduction };
 }
 
 const PERMISSIONS = [
@@ -138,21 +142,48 @@ async function main() {
     create: { userId: adminUser.id, roleId: adminRole.id },
   });
 
-  // Alert (baseline demo)
-  const existingAlertCount = await prisma.alert.count();
-  if (existingAlertCount === 0) {
-    await prisma.alert.create({
-      data: {
-        level: "GREEN",
-        source: "system",
-        description: "Kondisi lingkungan normal, tidak ada potensi bahaya terdeteksi.",
-      },
-    });
-    console.log("Baseline alert (GREEN) ditambahkan.");
+  if (options.mode === "production") {
+    console.log("Mode production: data inti desa dan data contoh tidak diisi seed; isi lewat panel admin.");
   } else {
-    console.log(`Alert sudah ada (${existingAlertCount} entri), skip seeding baseline.`);
+    await seedDemoVillageData(adminUser.id);
   }
 
+  // Unit Utama IoT (ESP32-C3); deviceCode dan nama sama dengan firmware/main_device/include/config.h
+  await prisma.device.upsert({
+    where: { deviceCode: "ESP32-CIBENDA-UTAMA" },
+    update: {},
+    create: {
+      deviceCode: "ESP32-CIBENDA-UTAMA",
+      name: "Indikator Utama Balai Desa Cibenda",
+      status: "OFFLINE",
+      lastSeen: null,
+    },
+  });
+  console.log('Perangkat IoT baseline "ESP32-CIBENDA-UTAMA" berhasil di-seed.');
+
+  console.log("Seed selesai.");
+  console.log(adminSummary);
+
+  // Hanya password acak yang baru dibuat yang dicetak, ke stdout terminal saja.
+  if (generatedPassword && options.isProduction) {
+    console.log("");
+    console.log("==================== KREDENSIAL ADMIN AWAL ====================");
+    console.log(`Email    : ${options.email}`);
+    console.log(`Password : ${generatedPassword}`);
+    console.log("Password acak ini HANYA ditampilkan sekali dan tidak disimpan di mana pun.");
+    console.log("Catat sekarang, lalu ganti setelah login pertama.");
+    console.log("===============================================================");
+  } else if (generatedPassword) {
+    console.log(`Placeholder admin (development) -> email: ${options.email} | password: ${generatedPassword}`);
+    console.log("WAJIB diganti di luar lingkungan development.");
+  }
+}
+
+/**
+ * Data mode demo: kontak darurat, panduan kesiapsiagaan, dan titik evakuasi contoh Desa Cibenda
+ * (belum diverifikasi untuk dipakai warga), serta data contoh gempa dan alert.
+ */
+async function seedDemoVillageData(adminUserId: string) {
   // kontak darurat inti desa cibenda
   const coreContacts = [
     { institution: "Ambulans / PSC 119 Pangandaran", phoneNumber: "119", icon: "ambulance" },
@@ -218,13 +249,9 @@ async function main() {
     }
   }
 
-  if (options.sampleData) {
-    await seedSampleEarthquakes(adminUser.id);
-  } else {
-    console.log("Data contoh gempa & alert gempa dilewati (SEED_SAMPLE_DATA bukan true).");
-  }
+  await seedSampleEarthquakes(adminUserId);
 
-  // 7. Seeding Titik Evakuasi Strategis Desa Cibenda & Sekitarnya (Sesuai Peta Resmi)
+  // Titik evakuasi contoh Desa Cibenda dan sekitarnya
   const strategicEvacuationPoints = [
     {
       name: "SDN 1 Cibenda (Titik Kumpul Utama)",
@@ -288,40 +315,10 @@ async function main() {
       console.log(`Titik evakuasi "${point.name}" berhasil di-seed.`);
     }
   }
-
-  // Unit Utama IoT (ESP32-C3); deviceCode dan nama sama dengan firmware/main_device/include/config.h
-  await prisma.device.upsert({
-    where: { deviceCode: "ESP32-CIBENDA-UTAMA" },
-    update: {},
-    create: {
-      deviceCode: "ESP32-CIBENDA-UTAMA",
-      name: "Indikator Utama Balai Desa Cibenda",
-      status: "OFFLINE",
-      lastSeen: null,
-    },
-  });
-  console.log('Perangkat IoT baseline "ESP32-CIBENDA-UTAMA" berhasil di-seed.');
-
-  console.log("Seed selesai.");
-  console.log(adminSummary);
-
-  // Hanya password acak yang baru dibuat yang dicetak, ke stdout terminal saja.
-  if (generatedPassword && options.isProduction) {
-    console.log("");
-    console.log("==================== KREDENSIAL ADMIN AWAL ====================");
-    console.log(`Email    : ${options.email}`);
-    console.log(`Password : ${generatedPassword}`);
-    console.log("Password acak ini HANYA ditampilkan sekali dan tidak disimpan di mana pun.");
-    console.log("Catat sekarang, lalu ganti setelah login pertama.");
-    console.log("===============================================================");
-  } else if (generatedPassword) {
-    console.log(`Placeholder admin (development) -> email: ${options.email} | password: ${generatedPassword}`);
-    console.log("WAJIB diganti di luar lingkungan development.");
-  }
 }
 
 /**
- * Data contoh bertanggal tetap (SEED_SAMPLE_DATA): 10 record gempa Pangandaran dengan shakemap
+ * Data contoh bertanggal tetap (mode demo): 10 record gempa Pangandaran dengan shakemap
  * BMKG dan 10 alert gempa dengan berbagai status verifikasi, untuk mengisi tampilan admin.
  */
 async function seedSampleEarthquakes(adminUserId: string) {
