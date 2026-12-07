@@ -5,6 +5,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* --topbar-h diisi TopNavbar; 80px adalah fallback sebelum terukur */
+  scroll-padding-top: calc(var(--topbar-h, 80px) + 12px);
 }
 
 body {

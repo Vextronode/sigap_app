@@ -12,6 +12,89 @@
     <title>Dashboard SIGAP Desa Cibenda</title>
   </head>
   <body>
+    <!--
+      Peringatan browser lama. Ditulis ES5 dengan inline style dan dijalankan sebelum
+      bundle karena browser yang tidak mendukung fitur di bawah bisa gagal memuat
+      bundle atau CSS-nya, sehingga pesan dari React tidak akan tampil. Tanda tutup
+      disimpan di localStorage bersama userAgent.
+    -->
+    <script>
+      (function () {
+        // tanda tutup diikat ke userAgent: banner tampil lagi bila browser berganti versi
+        var KEY = "sigap-old-browser-notice-closed";
+        var UA = navigator.userAgent;
+        try {
+          if (window.localStorage.getItem(KEY) === UA) return;
+        } catch (e) {}
+
+        var css = window.CSS;
+        var supported =
+          "noModule" in document.createElement("script") &&
+          !!css && typeof css.supports === "function" &&
+          css.supports("color", "oklch(0 0 0)") &&
+          css.supports("color", "color-mix(in srgb, red, blue)") &&
+          typeof window.CSSLayerBlockRule !== "undefined";
+        if (supported) return;
+
+        // Di desktop sidebar fixed menutupi sisi kiri, jadi banner digeser selebar sidebar
+        // hanya saat sidebar ada (halaman login dan 404 tidak memiliki sidebar).
+        var style = document.createElement("style");
+        style.appendChild(document.createTextNode(
+          "@media (min-width: 1025px) { #sigap-old-browser-notice.with-sidebar {" +
+          " margin-left: 280px; margin-left: var(--sidebar-width, 280px); } }"
+        ));
+        document.head.appendChild(style);
+
+        var bar = document.createElement("div");
+        bar.id = "sigap-old-browser-notice";
+        bar.setAttribute("role", "alert");
+        bar.style.cssText =
+          "display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;" +
+          "-webkit-align-items:center;align-items:center;padding:6px 16px;" +
+          "background:#fef3c7;color:#78350f;border-bottom:1px solid #f59e0b;" +
+          "font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.4;" +
+          "font-weight:600;text-align:left;";
+
+        var text = document.createElement("p");
+        text.style.cssText =
+          "-webkit-flex:1 1 240px;flex:1 1 240px;margin:2px 12px 2px 0;";
+        text.appendChild(document.createTextNode(
+          "Browser Anda versi lama. Tampilan SIGAP bisa berantakan atau tidak lengkap. " +
+          "Perbarui Chrome atau browser Anda lewat Play Store / App Store."
+        ));
+
+        var close = document.createElement("button");
+        close.type = "button";
+        close.appendChild(document.createTextNode("Tutup"));
+        close.style.cssText =
+          "min-height:36px;min-width:76px;margin:2px 0;padding:4px 14px;" +
+          "border:1px solid #92400e;border-radius:8px;background:#ffffff;color:#78350f;" +
+          "font-size:15px;font-weight:700;cursor:pointer;";
+
+        var observer = null;
+        var syncSidebar = function () {
+          var hasSidebar = !!document.querySelector(".sidebar");
+          bar.className = hasSidebar ? "with-sidebar" : "";
+        };
+        if (window.MutationObserver) {
+          observer = new MutationObserver(syncSidebar);
+          observer.observe(document.body, { childList: true, subtree: true });
+        }
+
+        close.onclick = function () {
+          try {
+            window.localStorage.setItem(KEY, UA);
+          } catch (e) {}
+          if (observer) observer.disconnect();
+          if (bar.parentNode) bar.parentNode.removeChild(bar);
+        };
+
+        bar.appendChild(text);
+        bar.appendChild(close);
+        document.body.insertBefore(bar, document.body.firstChild);
+        syncSidebar();
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

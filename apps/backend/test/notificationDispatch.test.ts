@@ -12,6 +12,8 @@ const state = {
   maxInFlight: 0,
   timeouts: [] as unknown[],
   upserts: 0,
+  bodies: [] as string[],
+  findLatestArgs: [] as unknown[],
 };
 
 const src = (path: string) => new URL(`../src/${path}`, import.meta.url).href;
@@ -29,8 +31,15 @@ mock.module(src("config/prisma.ts"), {
           state.upserts++;
           return {};
         },
+        count: async () => state.subscriptions.length,
       },
-      notificationLog: { create: async () => ({}), findFirst: async () => null },
+      notificationLog: {
+        create: async () => ({}),
+        findFirst: async (args: unknown) => {
+          state.findLatestArgs.push(args);
+          return null;
+        },
+      },
     },
   },
 });
@@ -45,6 +54,7 @@ mock.module(src("config/webPush.ts"), {
         options: { timeout?: number }
       ) => {
         state.timeouts.push(options.timeout);
+        state.bodies.push(_body);
         state.inFlight++;
         state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
         await new Promise((resolve) => setTimeout(resolve, 1));
@@ -158,4 +168,81 @@ test("subscribe menolak kunci yang tidak sesuai format Web Push", async () => {
 
   assert.equal(await callSubscribe({ p256dh: VALID_P256DH, auth: VALID_AUTH }), 201);
   assert.equal(state.upserts, 1);
+});
+
+const withSimulation = async (value: string | undefined, run: () => Promise<void>) => {
+  const previous = process.env.NOTIFICATION_SIMULATION_ENABLED;
+  if (value === undefined) delete process.env.NOTIFICATION_SIMULATION_ENABLED;
+  else process.env.NOTIFICATION_SIMULATION_ENABLED = value;
+  NotificationService.resetSimulationCooldown();
+  try {
+    await run();
+  } finally {
+    if (previous === undefined) delete process.env.NOTIFICATION_SIMULATION_ENABLED;
+    else process.env.NOTIFICATION_SIMULATION_ENABLED = previous;
+  }
+};
+
+test("simulasi ditolak bila NOTIFICATION_SIMULATION_ENABLED tidak true (ADR-056)", async () => {
+  state.subscriptions = subs(2);
+  state.bodies = [];
+  for (const value of [undefined, "false", "yes"]) {
+    await withSimulation(value, async () => {
+      assert.deepEqual(await NotificationService.runSimulation(), { status: "disabled" });
+    });
+  }
+  assert.equal(state.bodies.length, 0);
+});
+
+test("simulasi terkirim dengan penanda tray dan gambar sendiri, lalu jeda 60 detik", async () => {
+  state.subscriptions = subs(2);
+  state.bodies = [];
+  await withSimulation("true", async () => {
+    const now = Date.parse("2026-12-02T03:00:00Z");
+    const first = await NotificationService.runSimulation(now);
+    assert.equal(first.status, "sent");
+    assert.deepEqual(first.status === "sent" && first.result, { total: 2, sent: 2, failed: 0 });
+
+    const payload = JSON.parse(state.bodies[0]);
+    assert.equal(payload.tag, "sigap-simulasi");
+    assert.equal(payload.image, "/assets/image/shakemap-simulasi-pangandaran.jpg");
+    assert.match(payload.title, /^\[SIMULASI\]/);
+
+    assert.deepEqual(await NotificationService.runSimulation(now + 1_000), {
+      status: "cooldown",
+      retryAfterSeconds: 59,
+    });
+    assert.deepEqual(NotificationService.getSimulationStatus(now + 30_000), { enabled: true, retryAfterSeconds: 30 });
+    assert.equal((await NotificationService.runSimulation(now + 60_000)).status, "sent");
+  });
+});
+
+test("simulasi tanpa subscriber tidak memulai jeda", async () => {
+  state.subscriptions = [];
+  await withSimulation("true", async () => {
+    assert.deepEqual(await NotificationService.runSimulation(), { status: "no-subscribers" });
+    assert.equal(NotificationService.getSimulationStatus().retryAfterSeconds, 0);
+  });
+});
+
+test("simulasi tidak membatalkan notifikasi kembali aman setelah SIAGA (ADR-047)", async () => {
+  state.subscriptions = subs(1);
+  NotificationService.resetLastSent();
+  await NotificationService.dispatch(notification);
+  assert.equal(await NotificationService.isAllClearDue(), true);
+
+  await withSimulation("true", async () => {
+    assert.equal((await NotificationService.runSimulation()).status, "sent");
+  });
+  assert.equal(await NotificationService.isAllClearDue(), true);
+});
+
+test("log notifikasi terakhir dari database melewati log simulasi", async () => {
+  NotificationService.resetLastSent();
+  state.findLatestArgs = [];
+  await NotificationService.isAllClearDue();
+  assert.deepEqual(
+    (state.findLatestArgs[0] as { where?: unknown }).where,
+    { triggeredBy: { not: "MANUAL_SIMULATION" } }
+  );
 });

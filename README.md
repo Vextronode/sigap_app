@@ -112,17 +112,18 @@ Prasyarat: Docker Engine dengan Docker Compose ≥ 2.20, git, dan curl.
    openssl rand -hex 32               # untuk JWT_SECRET, CRON_SECRET, DEVICE_SHARED_KEY, password DB
    npx web-push generate-vapid-keys   # untuk VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY
    ```
-   Isi `ALLOWED_ORIGINS=https://<hostname-sigap>`. Tanpa itu, login dan semua request tulis ditolak CORS.
+   Isi `ALLOWED_ORIGINS=https://<hostname-sigap>`. Tanpa itu, login dan semua request tulis ditolak CORS. Isi juga `SIGAP_MODE` dengan `demo` atau `production` (lihat [Mode Demo dan Production](#mode-demo-dan-production)).
 3. Deploy (build image, backup DB, migrasi dengan konfirmasi `ya`, start, lalu smoke test):
    ```bash
    bash deploy/sigap.sh deploy <tag-rilis> --migrate
    ```
-4. Seed data awal (sekali, pada database baru; tidak dijalankan otomatis saat deploy): role, permission, akun admin, kontak darurat, titik evakuasi, dan panduan. Seed hanya membuat data yang belum ada dan tidak menimpa data yang sudah diedit admin:
+4. Seed data awal (sekali, pada database baru; tidak dijalankan otomatis saat deploy). Isinya mengikuti `SIGAP_MODE`: production berisi role, permission, akun admin, dan perangkat; demo menambahkan kontak darurat, titik evakuasi, dan panduan contoh serta data contoh gempa dan alert. Seed hanya membuat data yang belum ada dan tidak menimpa data yang sudah diedit admin. Konfirmasi dengan mengetik nama mode:
    ```bash
    bash deploy/sigap.sh seed
    ```
    - Password admin acak ditampilkan **sekali** di terminal (tidak disimpan di file atau log). Catat, lalu ganti setelah login pertama di `/admin/login`.
-   - Opsi lewat environment shell: `SEED_ADMIN_EMAIL` (default `admin@cibenda.desa.id`) dan `SEED_ADMIN_PASSWORD` (8–128 karakter). Akun admin yang sudah ada hanya di-reset bila `SEED_ADMIN_PASSWORD` diisi, untuk memulihkan akses admin. `SEED_SAMPLE_DATA=true` (data contoh 10 gempa dan 10 alert bertanggal tetap) ditolak di production.
+   - Opsi lewat environment shell: `SEED_ADMIN_EMAIL` (default `admin@cibenda.desa.id`) dan `SEED_ADMIN_PASSWORD` (8–128 karakter). Akun admin yang sudah ada hanya di-reset bila `SEED_ADMIN_PASSWORD` diisi, untuk memulihkan akses admin.
+   - Pada mode production, kontak darurat, titik evakuasi, dan panduan diisi lewat panel admin dengan data terverifikasi. Seed tidak dijalankan ulang setelah data inti diedit lewat panel, karena seed mencocokkan data berdasarkan nama.
 5. Cek status dan kesehatan:
    ```bash
    bash deploy/sigap.sh status
@@ -138,13 +139,32 @@ Prasyarat: Docker Engine dengan Docker Compose ≥ 2.20, git, dan curl.
 | `down` / `restart [service]` | Hentikan (volume data tetap) / restart stack |
 | `logs [service]` / `status` | Ikuti log / lihat tag aktif, status container, dan riwayat deploy |
 | `migrate` | Backup DB, tampilkan migrasi pending, konfirmasi, lalu jalankan |
-| `seed` | Isi data awal yang belum ada (role, permission, akun admin, data inti desa); opsi `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_SAMPLE_DATA` |
+| `seed` | Isi data awal yang belum ada sesuai `SIGAP_MODE` (konfirmasi: ketik nama mode); opsi `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` |
 | `health` / `smoke` | Cek `/api/healthz` dan `/api/readyz` / smoke test endpoint publik dan halaman SPA |
 | `backup [label]` / `restore <file.dump>` | `pg_dump` ke `deploy/backups/` (+ checksum) / restore dengan verifikasi checksum |
 | `clear-history` | Kosongkan riwayat alert dan log notifikasi serta perangkat lama `ESP32-01`, misalnya sebelum launch (dengan konfirmasi; backend dan web di-restart lalu smoke test) |
-| `shell <service>` / `reset` | Shell ke container / hapus stack beserta volume DB (dengan konfirmasi) |
+| `shell <service>` / `reset` | Shell ke container / hapus stack beserta volume DB (dengan konfirmasi; ditolak di mode production) |
+| `set-mode demo\|production` | Ganti mode terkunci folder ini setelah `SIGAP_MODE` di `sigap.env` diubah (dengan konfirmasi; database tidak diubah) |
 
 Bantuan lengkap: `bash deploy/sigap.sh help`.
+
+### Mode Demo dan Production
+
+Satu tag rilis dapat dijalankan sebagai dua stack terpisah, masing-masing dari folder repositori sendiri (ADR-055). Modenya diatur deployer lewat `SIGAP_MODE` di `deploy/sigap.env`; aplikasi tidak membaca variabel ini.
+
+| | Demo | Production |
+|---|---|---|
+| Kegunaan | Presentasi, pelatihan petugas, uji coba | Warga dan perangkat desa |
+| Seed | Data inti desa contoh, data contoh gempa dan alert | Role, permission, admin, perangkat; data inti desa lewat panel admin |
+| Integrasi SID | Wajib mati (`SID_INTEGRATION_ENABLED=false`) | Sesuai konfigurasi |
+| `reset` | Diizinkan dengan konfirmasi | Ditolak |
+| `clear-history` | Konfirmasi `kosongkan` | Konfirmasi `kosongkan` dan `production` |
+| Simulasi notifikasi | Boleh diaktifkan (`NOTIFICATION_SIMULATION_ENABLED=true`) | Ditolak bila diaktifkan |
+
+- Mode dikunci per folder pada perintah `sigap.sh` pertama (`deploy/.state/mode`). Bila `SIGAP_MODE` kemudian berbeda, semua perintah ditolak sampai `set-mode` dijalankan.
+- Dua stack di satu server memakai `SIGAP_PROJECT` dan `SIGAP_HTTP_PORT` berbeda di `compose.env`, sehingga container, volume, dan database terpisah.
+- Setiap stack wajib memakai `JWT_SECRET`, `CRON_SECRET`, `DEVICE_SHARED_KEY`, dan kunci VAPID sendiri, agar sesi, token perangkat, dan langganan notifikasi tidak tercampur.
+- Server yang sudah berjalan sebelum mode ini ada cukup menambahkan `SIGAP_MODE` ke `sigap.env`; perintah `sigap.sh` berikutnya mengunci foldernya tanpa mengubah database.
 
 ### Memperbarui Peta Dasar
 
@@ -205,14 +225,14 @@ Untuk menjalankan project di lingkungan pengembangan lokal tanpa Docker.
    ```bash
    npm ci
    ```
-3. Jalankan migrasi database dan seed data awal (role, permission, akun admin placeholder, data inti desa). Tambahkan `SEED_SAMPLE_DATA=true` untuk data contoh gempa dan alert:
+3. Jalankan migrasi database dan seed data awal. Tanpa `SIGAP_MODE`, seed lokal memakai mode demo (role, permission, akun admin placeholder, data inti desa contoh, dan data contoh gempa dan alert); `SIGAP_MODE=production` hanya mengisi role, permission, admin, dan perangkat:
    ```bash
    cd apps/backend
    npx prisma migrate deploy
    npm run seed
    cd ../..
    ```
-   Kredensial admin placeholder ditampilkan di output seed. Segera ganti di luar lingkungan lokal. Opsi `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, dan `SEED_SAMPLE_DATA` juga berlaku di sini.
+   Kredensial admin placeholder ditampilkan di output seed. Segera ganti di luar lingkungan lokal. Opsi `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, dan `SIGAP_MODE` juga berlaku di sini.
 4. Jalankan layanan development (terminal terpisah):
    - Backend: `npm run dev --workspace=apps/backend` (Port 3000)
    - Frontend: `npm run dev --workspace=apps/frontend` (Port 5173, dapat diganti lewat `PORT`)

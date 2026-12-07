@@ -58,6 +58,18 @@ NotificationPayload:
         type: integer
     requireInteraction:
       type: boolean
+    tag:
+      type: string
+      description: Penanda tray; kosong berarti sigap-alert. Simulasi memakai sigap-simulasi.
+
+SimulationStatus:
+  type: object
+  properties:
+    enabled:
+      type: boolean
+    retryAfterSeconds:
+      type: integer
+      minimum: 0
 
 DispatchResult:
   type: object

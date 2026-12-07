@@ -167,6 +167,7 @@ Gempa penentu level adalah gempa aktif dengan magnitudo terbesar pada level aler
 | Urgency | `high` untuk `ORANGE` dan `RED`, `normal` untuk lainnya |
 
 - Admin dapat mengirim notifikasi manual untuk alert yang berlaku melalui `/api/protected/notifications/dispatch`, dengan isi dan aturan pengiriman yang sama.
+- Simulasi notifikasi (`/api/protected/notifications/simulate`, khusus admin) hanya berjalan bila `NOTIFICATION_SIMULATION_ENABLED=true`, yang ditolak `sigap.sh` pada mode production (ADR-056). Judulnya `[SIMULASI] Uji Coba Notifikasi Gempa Pangandaran`, jeda antar-simulasi 60 detik, dan penanda tray `sigap-simulasi` sehingga tidak menggantikan peringatan di perangkat. Simulasi tidak mengubah alert, tidak dikirim ke SID, dicatat dengan `triggered_by` `MANUAL_SIMULATION`, dan tidak dihitung sebagai notifikasi terakhir untuk notifikasi kembali aman.
 - Web Push dikirim paling banyak 50 bersamaan, dengan batas waktu 10 detik per pengiriman.
 - Subscription yang dibalas 404 atau 410 oleh layanan push dihapus. Subscription yang dibalas 400 atau 403 dihapus bila ada pengiriman lain yang berhasil pada dispatch yang sama.
 - Setiap pengiriman dicatat pada tabel `notification_logs`. `alert_id` kosong untuk notifikasi kembali aman dan alert yang gagal disimpan.
@@ -194,7 +195,7 @@ Bila integrasi SID aktif, scheduler meneruskan setiap keputusan alert ke SIDUTam
 | `link_url` | Dashboard warga pada `SIGAP_PUBLIC_BASE_URL` |
 
 - SID mengirim notifikasi hanya untuk peringatan baru dan kenaikan level. Kenaikan magnitudo pada level yang sama dan kembali aman tidak menghasilkan notifikasi di SID.
-- Notifikasi manual admin dan `simulate:alert` tidak dikirim ke SID.
+- Notifikasi manual admin, simulasi notifikasi, dan `simulate:alert` tidak dikirim ke SID.
 - Pengiriman yang gagal diulang setelah 30 detik, 2 menit, dan 5 menit dengan timeout 10 detik. Respons 401, 403, dan 422 tidak diulang, 404 pada `/end` dianggap selesai, dan 429 diulang setelah `Retry-After`.
 - Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, peringatan yang belum diakhiri berhenti tampil di SID saat `expires_at` habis.
 

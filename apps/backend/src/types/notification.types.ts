@@ -32,6 +32,11 @@ export interface NotificationPayload {
    * Selalu true untuk level YELLOW/ORANGE/RED agar warga tidak melewatkan peringatan.
    */
   requireInteraction: boolean;
+  /**
+   * Penanda notifikasi di tray. Notifikasi dengan penanda sama saling menggantikan.
+   * Kosong = "sigap-alert" (peringatan); simulasi memakai penanda sendiri (ADR-056).
+   */
+  tag?: string;
 }
 
 /** Notifikasi beserta aturan pengiriman Web Push (TK-06). */

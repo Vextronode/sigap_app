@@ -438,3 +438,92 @@ Lapisan Indonesia (ADR-051) hanya memuat kotak 94,9-141,1 BT dan 11,2 LS-6,2 LU.
 - Peta yang digeser jauh ke luar Indonesia pada zoom 5 atau lebih masih dapat menampilkan area tanpa data.
 - Lapisan regional tidak disimpan untuk offline, sama dengan lapisan Indonesia.
 
+---
+
+## ADR-055: Mode Deploy Demo dan Production Diatur Deployer
+
+### Latar Belakang Keputusan
+Server staging akan dipromosikan menjadi production, sementara SIGAP juga dibutuhkan untuk presentasi, pelatihan petugas, dan uji coba. Seed sebelumnya mengisi kontak darurat, titik evakuasi, dan panduan contoh yang belum diverifikasi (termasuk nomor kantor desa placeholder) dan alert GREEN buatan bersumber `system`, sedangkan data contoh gempa dan alert diatur terpisah lewat `SEED_SAMPLE_DATA`. Tidak ada pengaman yang mencegah folder deploy production dijalankan dengan perilaku demo, atau sebaliknya.
+
+### Alternatif yang Dipertimbangkan
+1. Dua cabang kode `demo` dan `production`.
+2. Mode di dalam aplikasi: variabel mode dibaca backend, penanda mode di database (tabel baru), endpoint informasi mode, dan fitur yang berbeda per mode.
+3. Mode di lapisan deploy: variabel mode dibaca `sigap.sh` dan seed saja, aplikasi identik di kedua mode.
+
+### Keputusan yang Dipilih
+Opsi 3:
+- `SIGAP_MODE=demo|production` wajib diisi di `deploy/sigap.env` dan dikunci per folder deploy pada perintah pertama di `deploy/.state/mode`. Perbedaan nilai ditolak sampai `sigap.sh set-mode` dijalankan dengan konfirmasi.
+- Seed mengikuti mode: production mengisi role, permission, akun admin, dan perangkat; demo menambahkan data inti desa contoh serta data contoh gempa dan alert. `SEED_SAMPLE_DATA` dan alert GREEN buatan dihapus dari seed.
+- Mode demo menolak integrasi SID aktif. Mode production menolak `reset`, dan `clear-history` meminta konfirmasi tambahan.
+- Konfirmasi `seed` berupa nama mode, dan `status` serta `deploy` menampilkan mode.
+
+### Alasan Pemilihan
+- Dua cabang kode membuat perbaikan harus dibawa dua kali dan demo lama-kelamaan berbeda dari aplikasi yang dipakai warga.
+- Mode di dalam aplikasi memerlukan perubahan skema, endpoint baru, dan percabangan perilaku runtime. Perbedaan yang dibutuhkan saat ini hanya pada data awal dan operasi deploy, yang seluruhnya dijalankan deployer lewat `sigap.sh`.
+- Data inti desa pada production harus berasal dari data terverifikasi, karena kontak darurat dan titik evakuasi adalah informasi keselamatan.
+- Alert GREEN buatan tampil sebagai alert yang berlaku beserta waktu pembuatannya, sehingga banner menampilkan waktu seed, bukan waktu data BMKG terakhir. Saat tabel alert kosong, alert yang berlaku dihitung langsung dari BMKG.
+- Peringatan dari stack demo tidak boleh sampai ke SID, karena SID menampilkannya kepada warga.
+
+### Dampak Terhadap Sistem
+- Aplikasi tidak dapat mendeteksi stack yang diarahkan ke database mode lain; pengaman berada pada folder deploy dan pemisahan stack (`SIGAP_PROJECT`, kunci, dan database berbeda).
+- Server yang berjalan sebelum keputusan ini cukup menambahkan `SIGAP_MODE` ke `sigap.env`; data yang ada tidak diubah.
+- Fitur khusus demo pada aplikasi, seperti simulasi notifikasi, memerlukan keputusan tersendiri.
+
+---
+
+## ADR-056: Simulasi Notifikasi untuk Demo Diaktifkan Lewat Environment
+
+### Latar Belakang Keputusan
+PR #140 menambahkan tombol simulasi notifikasi di dashboard admin untuk presentasi, yang mengirim notifikasi "[SIMULASI]" ke seluruh perangkat yang berlangganan. Tinjauan menemukan bahwa di production fitur ini mengirim notifikasi uji ke ponsel warga, dapat dipicu operator, hanya dibatasi jeda di frontend, menggantikan peringatan sungguhan di tray karena memakai penanda yang sama, dan mencatat dirinya sebagai notifikasi terakhir sehingga notifikasi kembali aman setelah SIAGA dapat tidak terkirim (ADR-047). ADR-055 menetapkan bahwa aplikasi tidak membaca mode deploy.
+
+### Alternatif yang Dipertimbangkan
+1. Simulasi selalu aktif dengan perbaikan bug saja.
+2. Simulasi hanya dikirim ke perangkat admin yang menekan tombol.
+3. Simulasi diaktifkan deployer lewat environment, dengan penolakan pada mode production oleh `sigap.sh`.
+
+### Keputusan yang Dipilih
+Opsi 3:
+- Backend menjalankan simulasi hanya bila `NOTIFICATION_SIMULATION_ENABLED=true`; `sigap.sh` menolak nilai tersebut pada folder bermode production.
+- Simulasi khusus role admin, dengan jeda 60 detik di backend yang berlaku untuk seluruh admin.
+- Simulasi tidak memperbarui catatan notifikasi terakhir di memori, dan log bertanda `MANUAL_SIMULATION` dilewati saat catatan itu dibaca dari database.
+- Payload membawa penanda tray `sigap-simulasi` dan gambar milik SIGAP.
+- Saat simulasi tidak aktif atau pengguna bukan admin, tombol tetap tampil dalam keadaan nonaktif beserta alasannya.
+
+### Alasan Pemilihan
+- Opsi 1 tetap mengirim notifikasi uji ke warga, sehingga peringatan sungguhan berisiko diabaikan.
+- Opsi 2 tidak memenuhi kebutuhan presentasi, yaitu notifikasi tampil di ponsel audiens.
+- Opsi 3 menjaga prinsip ADR-055: perbedaan demo dan production diatur deployer, dan pengaman production berada di `sigap.sh`.
+
+### Dampak Terhadap Sistem
+- Endpoint baru `GET /api/protected/notifications/simulate` untuk status simulasi dan sisa jeda.
+- Jeda simulasi disimpan di memori proses backend dan kembali nol saat backend dimulai ulang.
+- Stack yang menjalankan backend tanpa `sigap.sh` tidak mendapat penolakan mode; nilai bawaan variabel ini adalah nonaktif.
+
+## ADR-057: Peringatan Browser Lama Tanpa Menurunkan Versi Stack Frontend
+
+### Latar Belakang Keputusan
+Frontend memakai Tailwind CSS v4 dan Vite 8. CSS hasil build bergantung pada `@layer`, `oklch()`, `@property`, dan `color-mix()`, dan bundle JavaScript dimuat sebagai module script. Browser yang lebih lama dari Chrome 111, Safari 16.4, atau Firefox 128 mengabaikan sebagian besar aturan CSS tersebut atau gagal memuat bundle, sehingga halaman tampil berantakan atau kosong tanpa penjelasan. Sebagian warga Desa Cibenda diperkirakan memakai ponsel dengan browser yang jarang diperbarui.
+
+### Alternatif yang Dipertimbangkan
+1. Mendokumentasikan versi minimum tanpa perubahan pada aplikasi.
+2. Menampilkan peringatan pada browser yang tidak mendukung fitur yang dibutuhkan.
+3. Menurunkan Tailwind CSS ke v3.4 agar mendukung browser lebih lama.
+
+### Keputusan yang Dipilih
+Opsi 2:
+- Script ES5 inline di `apps/frontend/index.html` memeriksa dukungan module script, `oklch()`, `color-mix()`, dan `@layer` sebelum bundle dimuat.
+- Bila satu pemeriksaan gagal, banner bergaya inline tampil di atas halaman dengan ajakan memperbarui browser. Halaman tetap dimuat sebisanya.
+- Banner dapat ditutup. Penutupan disimpan di `localStorage` bersama `navigator.userAgent`, sehingga banner tetap tersembunyi pada browser yang sama dan tampil kembali bila versi browser berubah namun masih di bawah minimum.
+- Banner hanya berisi ajakan memperbarui browser, tanpa salinan informasi darurat.
+
+### Alasan Pemilihan
+- Opsi 1 tidak memberi penjelasan kepada warga yang melihat halaman rusak.
+- Opsi 3 memerlukan migrasi konfigurasi dan sintaks di seluruh antarmuka dengan risiko regresi.
+- Pemeriksaan ditempatkan di luar React karena browser yang dituju dapat gagal menjalankan bundle, sehingga pesan dari React tidak akan tampil.
+- Banner tidak menghalangi konten, sehingga penutupan permanen per versi browser tidak mengganggu warga yang belum dapat memperbarui browser, sementara pembaruan yang belum mencapai versi minimum tetap diberitahukan.
+- Informasi darurat tidak disalin ke HTML statis agar tidak berbeda dengan data yang dikelola admin.
+
+### Dampak Terhadap Sistem
+- Browser modern tidak terpengaruh; script berhenti setelah pemeriksaan lolos.
+- Teks banner berada di `index.html`, terpisah dari komponen React.
+- Penambahan fitur CSS atau JavaScript baru yang tidak didukung versi minimum memerlukan penyesuaian pemeriksaan di `index.html`.

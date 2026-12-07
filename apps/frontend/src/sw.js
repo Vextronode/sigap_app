@@ -47,21 +47,42 @@ self.addEventListener("push", (event) => {
 
   const payload = event.data.json();
 
+  // Pastikan URL image dan icon berupa absolute URL agar Android Notification Manager
+  // dapat mengunduh gambar shakemap secara langsung tanpa terputus.
+  let imageUrl = payload.image;
+  if (imageUrl && !imageUrl.startsWith("http://") && !imageUrl.startsWith("https://")) {
+    try {
+      imageUrl = new URL(imageUrl, self.location.origin).href;
+    } catch {
+      // fallback
+    }
+  }
+
+  let iconUrl = payload.icon || "/assets/icons/icon-192.png";
+  if (iconUrl && !iconUrl.startsWith("http://") && !iconUrl.startsWith("https://")) {
+    try {
+      iconUrl = new URL(iconUrl, self.location.origin).href;
+    } catch {
+      // fallback
+    }
+  }
+
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: payload.icon || "/assets/icons/icon-192.png",
+      icon: iconUrl,
       // `image` TIDAK didukung Web Push di iOS Safari — di sana notifikasi
       // tetap tampil, cuma tanpa gambar shakemap. Ini fallback yang aman,
       // bukan bug.
-      image: payload.image,
-      badge: "/assets/icons/icon-192.png",
+      image: imageUrl,
+      badge: iconUrl,
       data: { url: payload.url || "/" },
       // tag konsisten per topik notifikasi → notif baru menggantikan yang lama
       // di tray (tidak menumpuk). renotify: true wajib ada bersama tag supaya
       // saat level naik (YELLOW→ORANGE→RED), getar+bunyi tetap ulang meskipun
       // tag-nya sama — tanpa renotify, update senyap saja.
-      tag: "sigap-alert",
+      // Simulasi membawa penanda sendiri agar tidak menggantikan peringatan sungguhan.
+      tag: payload.tag || "sigap-alert",
       renotify: true,
       // Notifikasi tidak hilang otomatis sampai warga tap/dismiss manual.
       // Nilai true/false dikontrol backend per level (lihat notification.service.ts).

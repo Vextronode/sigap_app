@@ -168,6 +168,18 @@ export const toNotifiableAlert = (alert: {
 /** Notifikasi terakhir yang tercatat; undefined bila belum dibaca dari database. */
 let lastSent: { level: AlertLevel; sentAt: Date } | null | undefined;
 
+/** triggeredBy log notifikasi simulasi; tidak dihitung sebagai notifikasi terakhir. */
+export const SIMULATION_TRIGGER = "MANUAL_SIMULATION";
+/** Jeda minimum antar-simulasi, berlaku untuk seluruh admin (ADR-056). */
+export const SIMULATION_COOLDOWN_MS = 60_000;
+let lastSimulationStartedAt: number | null = null;
+
+export type SimulationOutcome =
+  | { status: "disabled" }
+  | { status: "cooldown"; retryAfterSeconds: number }
+  | { status: "no-subscribers" }
+  | { status: "sent"; result: DispatchResult };
+
 export class NotificationService {
   static async subscribe(input: PushSubscriptionInput, userAgent?: string) {
     return prisma.pushSubscription.upsert({
@@ -282,7 +294,7 @@ export class NotificationService {
   static async isAllClearDue(now: Date = new Date()): Promise<boolean> {
     if (lastSent === undefined) {
       try {
-        lastSent = await NotificationLogRepository.findLatest();
+        lastSent = await NotificationLogRepository.findLatest(SIMULATION_TRIGGER);
       } catch (error) {
         console.warn(
           "[NotificationService] Gagal membaca log notifikasi terakhir:",
@@ -333,13 +345,74 @@ export class NotificationService {
     return (await this.getLatestNotification())?.payload ?? null;
   }
 
+  /** Simulasi notifikasi aktif hanya bila deployer mengisi NOTIFICATION_SIMULATION_ENABLED=true (ADR-056). */
+  static isSimulationEnabled(): boolean {
+    const value = process.env.NOTIFICATION_SIMULATION_ENABLED?.trim().toLowerCase();
+    return value === "true" || value === "1";
+  }
+
+  /** Status simulasi untuk panel admin: aktif atau tidak, dan sisa jeda dalam detik. */
+  static getSimulationStatus(now = Date.now()): { enabled: boolean; retryAfterSeconds: number } {
+    const remainingMs =
+      lastSimulationStartedAt === null ? 0 : lastSimulationStartedAt + SIMULATION_COOLDOWN_MS - now;
+    return { enabled: this.isSimulationEnabled(), retryAfterSeconds: Math.max(0, Math.ceil(remainingMs / 1000)) };
+  }
+
+  /**
+   * Mengirim notifikasi simulasi ke seluruh subscriber bila simulasi aktif dan jeda sudah lewat.
+   * Jeda dihitung sejak simulasi dimulai agar klik bersamaan tidak mengirim dua kali.
+   */
+  static async runSimulation(now = Date.now()): Promise<SimulationOutcome> {
+    const { enabled, retryAfterSeconds } = this.getSimulationStatus(now);
+    if (!enabled) return { status: "disabled" };
+    if (retryAfterSeconds > 0) return { status: "cooldown", retryAfterSeconds };
+    if ((await this.getSubscriberCount()) === 0) return { status: "no-subscribers" };
+
+    lastSimulationStartedAt = now;
+    return { status: "sent", result: await this.dispatchSimulation() };
+  }
+
+  /** Mengosongkan jeda simulasi (dipakai tes). */
+  static resetSimulationCooldown(): void {
+    lastSimulationStartedAt = null;
+  }
+
+  /**
+   * Notifikasi simulasi gempa Pangandaran. Tidak mengubah alert, tidak menjadi acuan
+   * notifikasi kembali aman, dan memakai penanda tray sendiri agar tidak menggantikan
+   * peringatan sungguhan di perangkat.
+   */
+  private static async dispatchSimulation(): Promise<DispatchResult> {
+    const now = new Date();
+    const notification: OutgoingNotification = {
+      payload: {
+        alertId: null,
+        level: AlertLevel.YELLOW,
+        title: "[SIMULASI] Uji Coba Notifikasi Gempa Pangandaran",
+        body: "Contoh simulasi sistem notifikasi SIGAP Desa Cibenda, berhasil melakukan simulasi notifikasi gempa Pangandaran",
+        icon: ICON,
+        image: "/assets/image/shakemap-simulasi-pangandaran.jpg",
+        url: "/#earthquake-map",
+        updatedAt: now.toISOString(),
+        vibrate: [300, 100, 300, 100, 300],
+        requireInteraction: true,
+        tag: "sigap-simulasi",
+      },
+      ttlSeconds: 86400,
+      urgency: "high",
+    };
+
+    return this.dispatch(notification, SIMULATION_TRIGGER, { updatesLastSent: false });
+  }
+
   /**
    * Kirim notifikasi ke semua subscription tersimpan dengan TTL dan urgency
    * Web Push, lalu simpan jejak audit ke `notification_logs`.
    */
   static async dispatch(
     notification: OutgoingNotification,
-    triggeredBy = "CRON_SCHEDULER"
+    triggeredBy = "CRON_SCHEDULER",
+    { updatesLastSent = true }: { updatesLastSent?: boolean } = {}
   ): Promise<DispatchResult> {
     const { payload } = notification;
     const subscriptions = await prisma.pushSubscription.findMany();
@@ -409,7 +482,8 @@ export class NotificationService {
     } catch (logErr) {
       console.error("[NotificationService] Gagal menyimpan notification log:", logErr);
     }
-    lastSent = { level: payload.level, sentAt: new Date() };
+    // Simulasi tidak menjadi acuan notifikasi kembali aman (ADR-047, ADR-056).
+    if (updatesLastSent) lastSent = { level: payload.level, sentAt: new Date() };
 
     return {
       total: subscriptions.length,

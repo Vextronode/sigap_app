@@ -25,7 +25,7 @@ ADR dikelompokkan per domain dalam satu file. Nomor ADR sekuensial lintas file d
 | `ADR_iot_siren_architecture.md` | Arsitektur IoT dan Sirine | ADR-011, 012, 013, 014, 015, 029, 052, 054 |
 | `ADR_api_design.md` | Desain API | ADR-016, 017, 018, 019, 020, 021, 027, 028 |
 | `ADR_sigap_sid_integration.md` | Integrasi SIGAP dan SID | ADR-022, 023, 024, 025, 049 |
-| `ADR_scope_and_alert_policy.md` | Cakupan Produk dan Kebijakan Alert | ADR-031, 032, 033, 034, 035, 036, 037, 038, 040, 041, 042, 043, 044, 045, 046, 047, 051, 053 |
+| `ADR_scope_and_alert_policy.md` | Cakupan Produk dan Kebijakan Alert | ADR-031, 032, 033, 034, 035, 036, 037, 038, 040, 041, 042, 043, 044, 045, 046, 047, 051, 053, 055, 056, 057 |
 
 Integrasi SID mengikuti kontrak integrasi SIDUTama v1 yang disepakati Tim SIDUTama (ADR-049).
 
@@ -87,6 +87,9 @@ Integrasi SID mengikuti kontrak integrasi SIDUTama v1 yang disepakati Tim SIDUTa
 | ADR-052 | Kontrak Perangkat Unit Utama dan Firmware di Repositori SIGAP | Berlaku sebagian | ADR-054 (sertifikat akar) |
 | ADR-053 | Lapisan Peta Dasar Regional untuk Zoom Jauh pada Peta Sebaran Gempa | Berlaku | - |
 | ADR-054 | Ketahanan Koneksi Unit Utama - Beberapa Sertifikat Akar, Keep-Alive, dan Batas Waktu | Berlaku | - |
+| ADR-055 | Mode Deploy Demo dan Production Diatur Deployer | Berlaku | - |
+| ADR-056 | Simulasi Notifikasi untuk Demo Diaktifkan Lewat Environment | Berlaku | - |
+| ADR-057 | Peringatan Browser Lama Tanpa Menurunkan Versi Stack Frontend | Berlaku | - |
 
 ## 5. Menambah ADR Baru
 

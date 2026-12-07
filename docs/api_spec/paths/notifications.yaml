@@ -175,3 +175,54 @@ subscribers-count:
         $ref: './shared.yaml#/Unauthorized'
       '500':
         $ref: './shared.yaml#/InternalError'
+
+simulate:
+  get:
+    tags: [Notifications]
+    summary: Status simulasi notifikasi untuk panel admin
+    description: >
+      enabled bernilai true bila server mengisi NOTIFICATION_SIMULATION_ENABLED=true
+      (ADR-056); retryAfterSeconds adalah sisa jeda sebelum simulasi berikutnya.
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '../schemas/shared.yaml#/SuccessEnvelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '../schemas/notifications.yaml#/SimulationStatus'
+      '401':
+        $ref: './shared.yaml#/Unauthorized'
+  post:
+    tags: [Notifications]
+    summary: Kirim notifikasi simulasi ke seluruh subscriber; khusus role admin
+    description: >
+      Hanya berjalan bila NOTIFICATION_SIMULATION_ENABLED=true (ADR-056). Tidak mengubah alert,
+      tidak menjadi acuan notifikasi kembali aman, memakai penanda tray `sigap-simulasi`, dan
+      dicatat dengan triggeredBy MANUAL_SIMULATION. Jeda antar-simulasi 60 detik.
+    responses:
+      '200':
+        description: Notifikasi simulasi berhasil dikirim
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '../schemas/shared.yaml#/SuccessEnvelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '../schemas/notifications.yaml#/DispatchResult'
+      '400':
+        $ref: './shared.yaml#/BadRequest'
+      '401':
+        $ref: './shared.yaml#/Unauthorized'
+      '403':
+        $ref: './shared.yaml#/Forbidden'
+      '429':
+        $ref: './shared.yaml#/RateLimited'
+      '500':
+        $ref: './shared.yaml#/InternalError'
