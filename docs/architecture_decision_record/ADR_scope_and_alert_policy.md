@@ -499,3 +499,31 @@ Opsi 3:
 - Jeda simulasi disimpan di memori proses backend dan kembali nol saat backend dimulai ulang.
 - Stack yang menjalankan backend tanpa `sigap.sh` tidak mendapat penolakan mode; nilai bawaan variabel ini adalah nonaktif.
 
+## ADR-057: Peringatan Browser Lama Tanpa Menurunkan Versi Stack Frontend
+
+### Latar Belakang Keputusan
+Frontend memakai Tailwind CSS v4 dan Vite 8. CSS hasil build bergantung pada `@layer`, `oklch()`, `@property`, dan `color-mix()`, dan bundle JavaScript dimuat sebagai module script. Browser yang lebih lama dari Chrome 111, Safari 16.4, atau Firefox 128 mengabaikan sebagian besar aturan CSS tersebut atau gagal memuat bundle, sehingga halaman tampil berantakan atau kosong tanpa penjelasan. Sebagian warga Desa Cibenda diperkirakan memakai ponsel dengan browser yang jarang diperbarui.
+
+### Alternatif yang Dipertimbangkan
+1. Mendokumentasikan versi minimum tanpa perubahan pada aplikasi.
+2. Menampilkan peringatan pada browser yang tidak mendukung fitur yang dibutuhkan.
+3. Menurunkan Tailwind CSS ke v3.4 agar mendukung browser lebih lama.
+
+### Keputusan yang Dipilih
+Opsi 2:
+- Script ES5 inline di `apps/frontend/index.html` memeriksa dukungan module script, `oklch()`, `color-mix()`, dan `@layer` sebelum bundle dimuat.
+- Bila satu pemeriksaan gagal, banner bergaya inline tampil di atas halaman dengan ajakan memperbarui browser. Halaman tetap dimuat sebisanya.
+- Banner dapat ditutup. Penutupan disimpan di `localStorage` bersama `navigator.userAgent`, sehingga banner tetap tersembunyi pada browser yang sama dan tampil kembali bila versi browser berubah namun masih di bawah minimum.
+- Banner hanya berisi ajakan memperbarui browser, tanpa salinan informasi darurat.
+
+### Alasan Pemilihan
+- Opsi 1 tidak memberi penjelasan kepada warga yang melihat halaman rusak.
+- Opsi 3 memerlukan migrasi konfigurasi dan sintaks di seluruh antarmuka dengan risiko regresi.
+- Pemeriksaan ditempatkan di luar React karena browser yang dituju dapat gagal menjalankan bundle, sehingga pesan dari React tidak akan tampil.
+- Banner tidak menghalangi konten, sehingga penutupan permanen per versi browser tidak mengganggu warga yang belum dapat memperbarui browser, sementara pembaruan yang belum mencapai versi minimum tetap diberitahukan.
+- Informasi darurat tidak disalin ke HTML statis agar tidak berbeda dengan data yang dikelola admin.
+
+### Dampak Terhadap Sistem
+- Browser modern tidak terpengaruh; script berhenti setelah pemeriksaan lolos.
+- Teks banner berada di `index.html`, terpisah dari komponen React.
+- Penambahan fitur CSS atau JavaScript baru yang tidak didukung versi minimum memerlukan penyesuaian pemeriksaan di `index.html`.
