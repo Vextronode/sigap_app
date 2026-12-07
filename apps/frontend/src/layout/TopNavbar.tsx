@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Menu, Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { Badge } from "../components/ui/Badge";
@@ -19,9 +20,25 @@ export const TopNavbar = ({ alert, isLoading = false, isError = false }: TopNavb
   const location = useLocation();
 
   const isAdminRoute = location.pathname.startsWith("/admin");
+  const headerRef = useRef<HTMLElement>(null);
+
+  // tinggi top bar sticky diekspos ke --topbar-h agar scroll-padding-top di html selalu sesuai
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty("--topbar-h", `${header.offsetHeight}px`);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <header className="top-navbar">
+    <header className="top-navbar" ref={headerRef}>
       <button 
         className="icon-button top-navbar__menu" 
         type="button" 
