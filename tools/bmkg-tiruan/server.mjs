@@ -21,6 +21,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const GANGGUAN = ["normal", "mati", "lambat", "rusak"];
 
+// Riwayat awal: salinan feed BMKG asli 9 Des 2026 (berlabel [SIMULASI], tidak ada yang relevan
+// untuk Desa Cibenda). Feed BMKG asli tidak pernah kosong; tanpa riwayat ini autogempa.json
+// membalas 404 dan smoke test deploy gagal.
+const RIWAYAT_AWAL = JSON.parse(readFileSync(new URL("./riwayat-awal.json", import.meta.url), "utf8"));
+
 // ---------------------------------------------------------------------------
 // State (disimpan ke volume agar feed tidak hilang saat container restart, seperti BMKG)
 // ---------------------------------------------------------------------------
@@ -88,17 +93,23 @@ const brokenItem = () => ({
   Magnitude: "abc", Kedalaman: "- km", Wilayah: `${LABEL}item rusak`, Potensi: POTENSI_TIDAK, Dirasakan: "II Cibenda",
 });
 
+const byDateTimeDesc = (a, b) => b.DateTime.localeCompare(a.DateTime);
+const withHistory = (items, history) => [...items, ...history].sort(byDateTimeDesc).slice(0, MAX_ITEMS);
+
 const feeds = () => {
   const sorted = [...state.events].sort(newestFirst);
-  const terkini = sorted.filter(inTerkini).slice(0, MAX_ITEMS).map(terkiniItem);
-  const dirasakan = sorted.filter(isFelt).slice(0, MAX_ITEMS).map(dirasakanItem);
+  const terkini = withHistory(sorted.filter(inTerkini).map(terkiniItem), RIWAYAT_AWAL.gempaterkini);
+  const dirasakan = withHistory(sorted.filter(isFelt).map(dirasakanItem), RIWAYAT_AWAL.gempadirasakan);
   if (state.gangguan === "rusak") {
     terkini.splice(1, 0, brokenItem());
     dirasakan.splice(1, 0, brokenItem());
   }
   const latest = sorted.find((event) => inTerkini(event) || isFelt(event));
+  const auto = latest ? autoItem(latest) : null;
   return {
-    "autogempa.json": latest ? { Infogempa: { gempa: autoItem(latest) } } : null,
+    "autogempa.json": {
+      Infogempa: { gempa: auto && auto.DateTime > RIWAYAT_AWAL.autogempa.DateTime ? auto : RIWAYAT_AWAL.autogempa },
+    },
     "gempaterkini.json": { Infogempa: { gempa: terkini } },
     "gempadirasakan.json": { Infogempa: { gempa: dirasakan } },
   };
@@ -194,9 +205,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const serveFeed = async (res, file) => {
   if (state.gangguan === "mati") return send(res, 503, { message: "Service Unavailable" });
   if (state.gangguan === "lambat") await sleep(DELAY_LAMBAT_MS);
-  const body = feeds()[file];
-  if (body === null) return send(res, 404, { message: "Not Found" });
-  return send(res, 200, body);
+  return send(res, 200, feeds()[file]);
 };
 
 const CONTROL = {

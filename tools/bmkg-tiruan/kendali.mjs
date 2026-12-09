@@ -8,7 +8,7 @@ const USAGE = `Perintah:
   revisi <skenario> <field=nilai> ...  Revisi gempa terakhir skenario itu (DateTime sama);
                                        field: magnitudo, kedalaman, dirasakan
   gangguan <normal|mati|lambat|rusak>  Atur gangguan feed
-  kosongkan                            Hapus semua gempa dari feed tiruan (DB tidak disentuh)
+  kosongkan                            Hapus gempa simulasi dari feed (riwayat awal tetap, DB tidak disentuh)
   daftar                               Katalog skenario dan gempa yang sedang terbit
   periksa                              Alert berlaku dan level perangkat menurut backend`;
 
@@ -74,7 +74,7 @@ const commands = {
 
   async kosongkan() {
     await call("POST", "/_kendali/kosongkan");
-    console.log("Feed tiruan dikosongkan. Rekaman di database tidak berubah.");
+    console.log("Gempa simulasi dihapus dari feed (riwayat awal tetap). Rekaman di database tidak berubah.");
   },
 
   async daftar() {

@@ -2,7 +2,7 @@
 ARG NODE_VERSION=24.22.2
 FROM node:${NODE_VERSION}-bookworm-slim
 WORKDIR /app
-COPY tools/bmkg-tiruan/*.mjs ./
+COPY tools/bmkg-tiruan/*.mjs tools/bmkg-tiruan/riwayat-awal.json ./
 RUN mkdir -p /data && chown node:node /data
 USER node
 ENV PORT=8080 DATA_DIR=/data

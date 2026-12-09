@@ -82,7 +82,8 @@ Uji alur alert dengan BMKG tiruan (branch uji/bmkg-tiruan, aktif bila BMKG_TEWS_
                             kedalaman, dirasakan
   bmkg-tiruan gangguan normal|mati|lambat|rusak
                             Atur gangguan feed tiruan
-  bmkg-tiruan kosongkan     Hapus semua gempa dari feed tiruan (database tidak disentuh)
+  bmkg-tiruan kosongkan     Hapus gempa simulasi dari feed tiruan (riwayat awal tetap, database
+                            tidak disentuh)
   bmkg-tiruan picu          Jalankan satu siklus scheduler sekarang (run-scheduler)
   bmkg-tiruan periksa       Alert berlaku, level perangkat, 5 alert dan 5 log notifikasi terakhir,
                             log scheduler dan SID 10 menit terakhir
