@@ -111,8 +111,29 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # Uji alur alert (branch uji/bmkg-tiruan). Profil `uji` diaktifkan sigap.sh bila
+  # BMKG_TEWS_BASE_URL di sigap.env terisi. Hanya network internal: tidak dapat dijangkau
+  # dari internet dan tidak mengambil data dari luar.
+  bmkg-tiruan:
+    image: sigap-bmkg-tiruan:${SIGAP_IMAGE_TAG:?SIGAP_IMAGE_TAG wajib di compose.env}
+    build:
+      context: ..
+      dockerfile: tools/bmkg-tiruan/Dockerfile
+    profiles: [uji]
+    init: true
+    volumes:
+      - bmkg-tiruan-data:/data
+    networks: [internal]
+    deploy:
+      resources:
+        limits:
+          memory: 96M
+    restart: unless-stopped
+    logging: *default-logging
+
 volumes:
   pgdata:
+  bmkg-tiruan-data:
 
 networks:
   internal:

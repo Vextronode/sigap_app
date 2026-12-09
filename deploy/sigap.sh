@@ -73,6 +73,21 @@ folder pada perintah pertama (.state/mode); perbedaan dengan sigap.env ditolak s
 Mode demo tidak boleh mengaktifkan integrasi SID; mode production tidak boleh mengaktifkan
 simulasi notifikasi (NOTIFICATION_SIMULATION_ENABLED).
 
+Uji alur alert dengan BMKG tiruan (branch uji/bmkg-tiruan, aktif bila BMKG_TEWS_BASE_URL terisi)
+  bmkg-tiruan daftar        Katalog skenario dan gempa yang sedang terbit di feed tiruan
+  bmkg-tiruan terbit <skenario> [...]
+                            Terbitkan gempa; scheduler menangkapnya pada siklus berikutnya
+  bmkg-tiruan revisi <skenario> <field=nilai> ...
+                            Revisi gempa yang sudah terbit (DateTime sama), field: magnitudo,
+                            kedalaman, dirasakan
+  bmkg-tiruan gangguan normal|mati|lambat|rusak
+                            Atur gangguan feed tiruan
+  bmkg-tiruan kosongkan     Hapus semua gempa dari feed tiruan (database tidak disentuh)
+  bmkg-tiruan picu          Jalankan satu siklus scheduler sekarang (run-scheduler)
+  bmkg-tiruan periksa       Alert berlaku, level perangkat, 5 alert dan 5 log notifikasi terakhir,
+                            log scheduler dan SID 10 menit terakhir
+  bmkg-tiruan berhenti      Hentikan dan hapus container BMKG tiruan (data feed tetap di volume)
+
 File konfigurasi (salin dari *.example, chmod 600):
   deploy/compose.env           variabel compose (proyek, tag awal, port host)
   deploy/sigap.env             env runtime aplikasi (+ container db untuk mode local)
@@ -115,7 +130,9 @@ load_mode() {
   elif [[ "$locked" != "$SIGAP_MODE" ]]; then
     die "SIGAP_MODE=$SIGAP_MODE berbeda dengan mode terkunci folder ini ($locked). Bila disengaja: bash deploy/sigap.sh set-mode $SIGAP_MODE"
   fi
-  if [[ "$SIGAP_MODE" == "demo" && "$(env_get "$APP_ENV" SID_INTEGRATION_ENABLED | lower_value)" == "true" ]]; then
+  check_uji
+  # Uji BMKG tiruan mengirim ke SID di VPS uji, jadi penolakan ini dilonggarkan selama uji.
+  if ! uji_active && [[ "$SIGAP_MODE" == "demo" && "$(env_get "$APP_ENV" SID_INTEGRATION_ENABLED | lower_value)" == "true" ]]; then
     die "Mode demo tidak boleh mengirim peringatan ke SID: isi SID_INTEGRATION_ENABLED=false di deploy/sigap.env."
   fi
   local simulation
@@ -123,6 +140,22 @@ load_mode() {
   if [[ "$SIGAP_MODE" == "production" && ( "$simulation" == "true" || "$simulation" == "1" ) ]]; then
     die "Mode production tidak boleh mengaktifkan simulasi notifikasi: hapus NOTIFICATION_SIMULATION_ENABLED atau isi false (ADR-056)."
   fi
+}
+
+# ---------------------------------------------------------------------------
+# Uji alur alert dengan BMKG tiruan (branch uji/bmkg-tiruan, tidak di-merge)
+# ---------------------------------------------------------------------------
+PRODUCTION_HOST="sigap-berdampak.widyatama.ac.id"
+
+uji_active() { [[ -n "$(env_get "$APP_ENV" BMKG_TEWS_BASE_URL | tr -d '[:space:]')" ]]; }
+
+check_uji() {
+  uji_active || return 0
+  local public_url
+  public_url="$(env_get "$APP_ENV" SIGAP_PUBLIC_BASE_URL)"
+  [[ "$public_url" != *"$PRODUCTION_HOST"* ]] \
+    || die "BMKG_TEWS_BASE_URL terisi pada server dengan SIGAP_PUBLIC_BASE_URL produksi. BMKG tiruan hanya untuk VPS uji."
+  warn "SUMBER GEMPA: BMKG TIRUAN (BMKG_TEWS_BASE_URL terisi). Kosongkan setelah uji selesai."
 }
 
 cmd_set_mode() {
@@ -272,6 +305,9 @@ preflight() {
   check_placeholders "$COMPOSE_ENV"
   load_mode
   apply_db_mode
+  if uji_active; then
+    export COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}uji"
+  fi
   [[ "$stage" == "build" ]] && return 0
 
   check_permissions "$COMPOSE_ENV"
@@ -533,6 +569,11 @@ cmd_status() {
   echo "Tag aktif     : $(state_get current_tag || true)"
   echo "Tag sebelumnya: $(state_get previous_tag || true)"
   echo "Mode DB       : $DB_MODE"
+  if uji_active; then
+    echo "Sumber gempa  : BMKG TIRUAN (uji)"
+  else
+    echo "Sumber gempa  : BMKG asli"
+  fi
   compose ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'
   [[ -f "$DEPLOY_LOG" ]] && { echo "--- deploy.log (10 terakhir)"; tail -n 10 "$DEPLOY_LOG"; }
   return 0
@@ -564,6 +605,65 @@ SQL
   compose up -d --wait backend web
   log_event "CLEAR_HISTORY $counts"
   cmd_smoke
+}
+
+kendali_tiruan() {
+  compose exec -T bmkg-tiruan node kendali.mjs "$@" \
+    || die "Perintah BMKG tiruan gagal. Container berjalan? Lihat: status / logs bmkg-tiruan"
+}
+
+cmd_picu() {
+  local secret code
+  secret="$(env_get "$APP_ENV" CRON_SECRET)"
+  [[ -n "$secret" ]] || die "CRON_SECRET kosong di sigap.env."
+  # Header dibaca curl dari stdin agar secret tidak tampil di daftar proses.
+  code="$(printf 'x-cron-secret: %s\n' "$secret" | curl -s -o /dev/null -w '%{http_code}' --max-time 60 \
+    -H @- -X POST "$(base_url)/api/public/internal/run-scheduler")" || true
+  case "$code" in
+    200) info "Siklus scheduler selesai. Feed di-cache backend 30 detik: bila gempa baru belum tertangkap, ulangi sebentar lagi." ;;
+    409) warn "Siklus lain sedang berjalan (409); hasilnya akan terlihat sebentar lagi." ;;
+    *) die "run-scheduler membalas HTTP $code." ;;
+  esac
+}
+
+cmd_periksa() {
+  kendali_tiruan periksa
+  if [[ "$DB_MODE" == "local" ]]; then
+    local user db
+    user="$(env_get "$APP_ENV" POSTGRES_USER)"; db="$(env_get "$APP_ENV" POSTGRES_DB)"
+    echo "--- 5 alert terakhir (WIB)"
+    compose exec -T db psql -U "$user" -d "$db" -P pager=off -c \
+      "SELECT to_char((\"createdAt\" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Jakarta', 'DD Mon HH24:MI:SS') AS dibuat, level, source, episode_event_count AS jml_gempa, reference_magnitude AS mag_acuan, left(description, 70) AS deskripsi FROM alerts ORDER BY \"createdAt\" DESC LIMIT 5" \
+      || warn "Gagal membaca tabel alerts."
+    echo "--- 5 log notifikasi terakhir (WIB)"
+    compose exec -T db psql -U "$user" -d "$db" -P pager=off -c \
+      "SELECT to_char((created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Jakarta', 'DD Mon HH24:MI:SS') AS dikirim, level, left(title, 60) AS judul, triggered_by, sent_count || '/' || total_subscribers AS terkirim FROM notification_logs ORDER BY created_at DESC LIMIT 5" \
+      || warn "Gagal membaca tabel notification_logs."
+  else
+    info "Mode DB external: tabel alerts dan notification_logs tidak dibaca dari sini."
+  fi
+  echo "--- Log scheduler dan SID (10 menit terakhir, 15 baris)"
+  compose logs --no-log-prefix --since 10m backend 2>/dev/null | grep -E "AlertScheduler|SID" | tail -n 15 || true
+}
+
+cmd_bmkg_tiruan() {
+  local sub="${1:-}"
+  shift || true
+  if [[ "$sub" == "berhenti" ]]; then
+    compose --profile uji rm -s -f bmkg-tiruan
+    log_event "BMKG_TIRUAN berhenti"
+    return 0
+  fi
+  uji_active || die "BMKG_TEWS_BASE_URL kosong di sigap.env; BMKG tiruan tidak aktif."
+  case "$sub" in
+    terbit|revisi|gangguan|kosongkan)
+      kendali_tiruan "$sub" "$@"
+      log_event "BMKG_TIRUAN $sub $*" ;;
+    daftar) kendali_tiruan daftar ;;
+    picu) cmd_picu ;;
+    periksa) cmd_periksa ;;
+    *) die "Pakai: bmkg-tiruan daftar|terbit|revisi|gangguan|kosongkan|picu|periksa|berhenti (lihat help)" ;;
+  esac
 }
 
 cmd_reset() {
@@ -602,6 +702,7 @@ main() {
     reset)   use_tag; preflight build; cmd_reset ;;
     set-mode) cmd_set_mode "$@" ;;
     clear-history) use_tag; preflight; cmd_clear_history ;;
+    bmkg-tiruan) use_tag; preflight; cmd_bmkg_tiruan "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "Perintah tidak dikenal: $command" ;;
   esac
