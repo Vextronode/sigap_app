@@ -101,6 +101,15 @@ const formatSchema = z.object({
     z.string().url("harus berupa URL valid (mis. https://sid-cibenda.id/api/integrations/v1)").optional()
   ),
   SID_API_TOKEN: optionalNonBlank,
+  // Uji alur alert dengan BMKG tiruan (branch uji/bmkg-tiruan); kosong = BMKG asli.
+  BMKG_TEWS_BASE_URL: z.preprocess(
+    blankToUndefined,
+    z.string().url("harus berupa URL valid (mis. http://bmkg-tiruan:8080/DataMKG/TEWS/)").optional()
+  ),
+  BMKG_SHAKEMAP_BASE_URL: z.preprocess(
+    blankToUndefined,
+    z.string().url("harus berupa URL valid (mis. https://<domain>/assets/image/)").optional()
+  ),
   SIGAP_PUBLIC_BASE_URL: z.preprocess(
     blankToUndefined,
     z.string().url("harus berupa URL valid (mis. https://sigap-berdampak.widyatama.ac.id)").optional()

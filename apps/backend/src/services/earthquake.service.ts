@@ -17,6 +17,7 @@ import {
   parseFeltAreas,
 } from "../utils/bmkgEarthquake.util.js";
 import { ALERT_ACTIVE_MAX_AGE_MS } from "../config/alertRules.js";
+import { BMKG_SHAKEMAP_BASE_URL, BMKG_TEWS_BASE_URL } from "../config/bmkgSource.js";
 import type {
   BmkgAutogempaResponse,
   BmkgEarthquakeItem,
@@ -25,13 +26,9 @@ import type {
 } from "../types/earthquake.types.js";
 import type { EarthquakeRecord } from "../../generated/prisma/client.js";
 
-const BMKG_AUTOGEMPA_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json";
-const BMKG_GEMPA_TERKINI_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/gempaterkini.json";
-const BMKG_GEMPA_DIRASAKAN_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json";
-const SHAKEMAP_BASE_URL = "https://data.bmkg.go.id/DataMKG/TEWS/";
+const BMKG_AUTOGEMPA_URL = `${BMKG_TEWS_BASE_URL}autogempa.json`;
+const BMKG_GEMPA_TERKINI_URL = `${BMKG_TEWS_BASE_URL}gempaterkini.json`;
+const BMKG_GEMPA_DIRASAKAN_URL = `${BMKG_TEWS_BASE_URL}gempadirasakan.json`;
 
 const EARTHQUAKE_CACHE_TTL_MS = Number(
   process.env.EARTHQUAKE_CACHE_TTL_MS ?? 30000,
@@ -624,7 +621,7 @@ export class EarthquakeService {
       feltAreas: parseFeltAreas(raw.Dirasakan),
       potential: raw.Potensi ?? "",
       tsunamiPotential: classifyTsunamiPotential(raw.Potensi),
-      shakemap: raw.Shakemap ? `${SHAKEMAP_BASE_URL}${raw.Shakemap}` : "",
+      shakemap: raw.Shakemap ? `${BMKG_SHAKEMAP_BASE_URL}${raw.Shakemap}` : "",
       updatedAt,
     };
   }
