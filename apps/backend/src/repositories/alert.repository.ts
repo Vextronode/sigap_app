@@ -335,6 +335,12 @@ export class AlertRepository {
     return latest ? mapAlertToRecord({ ...latest, reviewer: null }) : null;
   }
 
+  // ambil rekaman alert yang dibuat atau diperpanjang sejak waktu tertentu
+  static async findUpdatedSince(since: Date): Promise<AlertRecord[]> {
+    const alerts = await prisma.alert.findMany({ where: { updatedAt: { gte: since } } });
+    return alerts.map((alert) => mapAlertToRecord({ ...alert, reviewer: null }));
+  }
+
   // simpan alert baru beserta kolom rentetan gempa bila ada
   static async create(data: {
     level: AlertLevel;
