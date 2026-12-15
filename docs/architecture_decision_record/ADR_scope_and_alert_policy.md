@@ -527,3 +527,40 @@ Opsi 2:
 - Browser modern tidak terpengaruh; script berhenti setelah pemeriksaan lolos.
 - Teks banner berada di `index.html`, terpisah dari komponen React.
 - Penambahan fitur CSS atau JavaScript baru yang tidak didukung versi minimum memerlukan penyesuaian pemeriksaan di `index.html`.
+
+## ADR-059: Dashboard Memperbarui Data dengan HTTP Polling, Bukan Koneksi Real-Time
+
+### Latar Belakang Keputusan
+Dashboard warga dan admin memperbarui data dengan polling TanStack Query sejak awal pengembangan, tetapi alasannya belum pernah dicatat. Perangkat sudah memakai REST polling (ADR-013), sedangkan peringatan yang mendesak dikirim lewat Web Push (ADR-034). Data gempa dan status tsunami tidak didorong oleh BMKG: scheduler mengambilnya setiap `ALERT_SCHEDULER_INTERVAL_MS` (default 60 detik), feed gempa di-cache 30 detik, dan alert yang berlaku di-cache 60 detik. Backend berjalan satu replika di belakang reverse proxy, dan warga dapat berbagi satu IP publik melalui CGNAT atau Wi-Fi desa (ADR-048).
+
+### Alternatif yang Dipertimbangkan
+1. HTTP polling per data dengan interval tetap.
+2. WebSocket: backend mendorong perubahan alert ke setiap dashboard yang terbuka.
+3. Server-Sent Events: koneksi HTTP satu arah dari backend ke dashboard.
+
+### Keputusan yang Dipilih
+Opsi 1. Interval dashboard warga:
+
+| Data | Interval |
+|---|---|
+| Alert yang berlaku | `VITE_ALERT_REFETCH_INTERVAL_MS`, default 60 detik |
+| Gempa Pangandaran, Jawa Barat, Indonesia, dan peta sebaran gempa | 60 detik |
+| Status perangkat | 60 detik |
+| Cuaca dan prakiraan | 180 detik |
+| Status tsunami | 300 detik |
+| Riwayat gempa Pangandaran, kontak darurat, titik evakuasi | Tanpa polling |
+
+Polling berhenti saat tab tidak terlihat. Peringatan yang perlu segera diketahui warga tetap dikirim lewat Web Push saat alert tercatat, tanpa menunggu dashboard dibuka.
+
+### Alasan Pemilihan
+- Keterlambatan ditentukan oleh sumber data, bukan oleh dashboard. Perubahan dari BMKG baru tertangkap pada siklus scheduler berikutnya, ditambah cache feed dan cache alert. Koneksi real-time hanya memangkas interval polling dashboard dari total keterlambatan itu.
+- Web Push sudah menjadi jalur dorong untuk peringatan, sehingga dashboard berfungsi sebagai tampilan rinci, bukan kanal peringatan pertama.
+- Opsi 2 dan 3 menahan satu koneksi terbuka per dashboard pada satu replika backend. Saat kejadian bencana, ketika banyak warga membuka dashboard bersamaan, koneksi yang putus karena jaringan seluler atau batas waktu idle proxy tersambung ulang bersamaan. Polling tidak menyimpan state koneksi di server.
+- Respons polling dapat di-cache di backend dan service worker, dan perilakunya saat gagal sudah ditetapkan: data terakhir tetap tampil dengan penanda, dan `429` ditunda sampai batas direset (ADR-048).
+- Kapasitas batas baca publik ADR-048 dihitung dari jumlah request polling per warga per menit; koneksi real-time memerlukan perhitungan dan batas tersendiri.
+- Mekanisme yang sama dengan perangkat (ADR-013) menjaga satu pola integrasi di backend.
+
+### Dampak Terhadap Sistem
+- Setelah alert tercatat, dashboard yang terbuka menampilkannya paling lambat sekitar 2 menit (cache alert 60 detik ditambah interval polling 60 detik), sedangkan Web Push terkirim pada siklus yang mencatat alert.
+- Setiap dashboard warga mengirim sekitar 7 request per menit selama terbuka dan terlihat.
+- Mengubah interval polling memengaruhi perhitungan kapasitas ADR-048.

@@ -24,7 +24,7 @@
 
 ## 9.3 Pembaruan Data Frontend
 
-Frontend memakai TanStack Query dengan polling. Alert terkini diperbarui setiap `VITE_ALERT_REFETCH_INTERVAL_MS` (default 60 detik).
+Frontend memakai TanStack Query dengan polling, bukan koneksi real-time (ADR-059). Alert terkini diperbarui setiap `VITE_ALERT_REFETCH_INTERVAL_MS` (default 60 detik).
 
 | Kondisi | Perilaku |
 |---|---|
