@@ -5,6 +5,22 @@ import { RangeRequestsPlugin } from "workbox-range-requests";
 
 precacheAndRoute(self.__WB_MANIFEST);
 
+// Respons yang disajikan dari cache diberi header `x-sigap-cached-at` (waktu server
+// membuat respons) agar aplikasi bisa menandainya sebagai data belum diperbarui.
+const markCachedPlugin = {
+  cachedResponseWillBeUsed: async ({ cachedResponse }) => {
+    const servedAt = cachedResponse && cachedResponse.headers.get("date");
+    if (!servedAt) return cachedResponse;
+    const headers = new Headers(cachedResponse.headers);
+    headers.set("x-sigap-cached-at", servedAt);
+    return new Response(cachedResponse.body, {
+      status: cachedResponse.status,
+      statusText: cachedResponse.statusText,
+      headers,
+    });
+  },
+};
+
 // Cache API dashboard (cuaca/gempa/tsunami/alert) biar data terakhir tetap
 // bisa dibuka offline.
 registerRoute(
@@ -12,6 +28,7 @@ registerRoute(
   new NetworkFirst({
     cacheName: "sigap-dashboard-cache",
     networkTimeoutSeconds: 5,
+    plugins: [markCachedPlugin],
   })
 );
 
