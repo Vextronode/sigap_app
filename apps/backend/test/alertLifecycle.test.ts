@@ -73,18 +73,21 @@ mock.module(src("config/prisma.ts"), {
       },
       pushSubscription: {
         findMany: async () =>
-          Array.from({ length: state.subscribers }, (_, index) => ({
-            endpoint: `https://push.example/${index}`,
-            p256dh: "p",
-            auth: "a",
-          })),
+          whenDbUp(() =>
+            Array.from({ length: state.subscribers }, (_, index) => ({
+              endpoint: `https://push.example/${index}`,
+              p256dh: "p",
+              auth: "a",
+            }))
+          ),
       },
       notificationLog: {
-        create: async ({ data }: { data: Record<string, unknown> }) => {
-          state.pushLogs++;
-          state.logs.push(data);
-          return {};
-        },
+        create: async ({ data }: { data: Record<string, unknown> }) =>
+          whenDbUp(() => {
+            state.pushLogs++;
+            state.logs.push(data);
+            return {};
+          }),
         findFirst: async () => whenDbUp(() => state.lastLog),
       },
     },
@@ -181,6 +184,7 @@ const arrange = async (next: Partial<State>, { keepMemory = false } = {}) => {
   if (!keepMemory) {
     resetUnsavedAlert();
     NotificationService.resetLastSent();
+    NotificationService.resetSubscriptionCache();
   }
   state = { ...initialState(), ...next };
 };
@@ -740,30 +744,40 @@ test("database gagal: notifikasi terkirim sekali, lalu alert disimpan ulang tanp
   const main = quake(3, null, FELT, 5.6);
   const larger = quake(1, null, FELT, 6.6);
 
-  await arrange({ dbDown: true, quakes: [main], subscribers: 1 });
+  // Daftar subscriber terbaca saat backend mulai, lalu database mati (A3).
+  await arrange({ quakes: [main], subscribers: 1 });
+  await NotificationService.preloadSubscriptions();
+  state.dbDown = true;
   const first = await runAlertCheck();
   assert.equal(first.ok, false);
-  assert.equal(state.pushLogs, 1);
+  assert.equal(state.sent.length, 1);
   assert.equal(state.sent[0].payload.alertId, null);
-  assert.equal(state.logs[0].alertId, null);
 
-  const repeated = await nextCycle([main], { dbDown: true });
+  const repeated = await nextCycle([main], { dbDown: true, sent: state.sent });
   assert.equal(repeated.ok, false);
-  assert.equal(state.pushLogs, 1);
+  assert.equal(state.sent.length, 1);
 
   // Aturan +1,0 M tetap berlaku terhadap alert yang belum tersimpan.
-  await nextCycle([main, larger], { dbDown: true });
-  assert.equal(state.pushLogs, 2);
+  await nextCycle([main, larger], { dbDown: true, sent: state.sent });
+  assert.equal(state.sent.length, 2);
 
-  const recovered = await nextCycle([main, larger]);
+  const recovered = await nextCycle([main, larger], { sent: state.sent });
   assert.equal(recovered.saved, true);
-  assert.equal(state.pushLogs, 2);
+  assert.equal(state.sent.length, 2);
   assert.equal(state.saved.length, 1);
   assert.equal(state.latest?.referenceMagnitude, 6.6);
 
-  const after = await nextCycle([main, larger]);
+  const after = await nextCycle([main, larger], { sent: state.sent });
   assert.equal(after.saved, false);
-  assert.equal(state.pushLogs, 2);
+  assert.equal(state.sent.length, 2);
+});
+
+test("database gagal dan daftar subscriber belum pernah terbaca: push tidak terkirim, siklus tetap berjalan (A3)", async () => {
+  await arrange({ dbDown: true, quakes: [quake(3, null, FELT, 5.6)], subscribers: 1 });
+  const result = await runAlertCheck();
+  assert.equal(result.ok, false);
+  assert.equal(result.level, "ORANGE");
+  assert.equal(state.sent.length, 0);
 });
 
 test("kembali aman dikirim sekali setelah peringatan SIAGA berakhir (TK-06)", async () => {

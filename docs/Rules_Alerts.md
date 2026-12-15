@@ -117,6 +117,8 @@ Revisi magnitudo atau penambahan wilayah `Dirasakan` oleh BMKG pada kejadian yan
 
 Bila alert gagal disimpan, notifikasinya tetap dikirim dan alert tersebut disimpan di memori proses backend. Selama lebih baru dari rekaman terakhir di database, alert di memori menjadi pembanding aturan bagian 7 dan 7.1, sehingga notifikasi tidak terkirim ulang setiap siklus. Pada siklus berikutnya alert disimpan ulang tanpa notifikasi, lalu dihapus dari memori setelah berhasil tersimpan. Memori ini hilang saat backend dimulai ulang.
 
+Daftar subscriber notifikasi dibaca dari database setiap kali notifikasi dikirim, dan salinannya disimpan di memori proses backend. Salinan pertama dibaca saat backend dimulai. Bila database gagal dibaca, notifikasi dikirim ke salinan terakhir. Bila backend dimulai saat database gagal dan belum pernah berhasil membaca daftar subscriber, notifikasi tidak terkirim.
+
 # 8. Alert yang Berlaku
 
 Alert yang berlaku adalah rekaman terbaru pada tabel `alerts`, yang ditampilkan pada dashboard dan diberikan kepada perangkat, dengan ketentuan:
@@ -169,8 +171,8 @@ Gempa penentu level adalah gempa aktif dengan magnitudo terbesar pada level aler
 - Admin dapat mengirim notifikasi manual untuk alert yang berlaku melalui `/api/protected/notifications/dispatch`, dengan isi dan aturan pengiriman yang sama.
 - Simulasi notifikasi (`/api/protected/notifications/simulate`, khusus admin) hanya berjalan bila `NOTIFICATION_SIMULATION_ENABLED=true`, yang ditolak `sigap.sh` pada mode production (ADR-056). Judulnya `[SIMULASI] Uji Coba Notifikasi Gempa Pangandaran`, jeda antar-simulasi 60 detik, dan penanda tray `sigap-simulasi` sehingga tidak menggantikan peringatan di perangkat. Simulasi tidak mengubah alert, tidak dikirim ke SID, dicatat dengan `triggered_by` `MANUAL_SIMULATION`, dan tidak dihitung sebagai notifikasi terakhir untuk notifikasi kembali aman.
 - Web Push dikirim paling banyak 50 bersamaan, dengan batas waktu 10 detik per pengiriman.
-- Subscription yang dibalas 404 atau 410 oleh layanan push dihapus. Subscription yang dibalas 400 atau 403 dihapus bila ada pengiriman lain yang berhasil pada dispatch yang sama.
-- Setiap pengiriman dicatat pada tabel `notification_logs`. `alert_id` kosong untuk notifikasi kembali aman dan alert yang gagal disimpan.
+- Subscription yang dibalas 404 atau 410 oleh layanan push dihapus. Subscription yang dibalas 400 atau 403 dihapus bila ada pengiriman lain yang berhasil pada dispatch yang sama. Subscription tersebut juga dibuang dari salinan daftar subscriber (bagian 7.2), termasuk bila penghapusan di database gagal.
+- Setiap pengiriman dicatat pada tabel `notification_logs`. `alert_id` kosong untuk notifikasi kembali aman dan alert yang gagal disimpan. Pengiriman saat database gagal tidak tercatat.
 - Selama `BMKG_TSUNAMI_STATUS` terisi selain `NORMAL`, alert baru dan notifikasi terbit setiap 24 jam.
 
 ## 10.1 Peringatan ke SIDUTama

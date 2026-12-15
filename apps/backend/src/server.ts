@@ -13,6 +13,7 @@ const { default: app } = await import("./app.js");
 const { startAlertScheduler } = await import("./scheduler/alert.scheduler.js");
 const { configureSchedulerStatus } = await import("./scheduler/schedulerStatus.js");
 const { closeDatabase } = await import("./config/prisma.js");
+const { NotificationService } = await import("./services/notification.service.js");
 
 const PORT = process.env.PORT ?? 3000;
 const SHUTDOWN_TIMEOUT_MS = parseIntEnv("SHUTDOWN_TIMEOUT_MS", process.env.SHUTDOWN_TIMEOUT_MS, 10_000);
@@ -20,6 +21,9 @@ const SHUTDOWN_TIMEOUT_MS = parseIntEnv("SHUTDOWN_TIMEOUT_MS", process.env.SHUTD
 const server = app.listen(PORT, () => {
   console.log(`SIGAP backend running on port ${PORT}`);
 });
+
+// A3: salinan daftar subscriber untuk push saat database gagal (Rules_Alerts 7.2).
+void NotificationService.preloadSubscriptions();
 
 // DEPLOY-01 (FR-A6): konfigurasi scheduler dari env; minimum interval 15 detik.
 const schedulerEnabled = process.env.ENABLE_LOCAL_SCHEDULER === "true";
