@@ -332,13 +332,18 @@ export class AlertRepository {
   // ambil rekaman alert terbaru
   static async findLatest(): Promise<AlertRecord | null> {
     const latest = await prisma.alert.findFirst({ orderBy: { createdAt: "desc" } });
-    return latest ? mapAlertToRecord({ ...latest, reviewer: null }) : null;
+    return latest
+      ? { ...mapAlertToRecord({ ...latest, reviewer: null }), sidExternalId: latest.sidExternalId }
+      : null;
   }
 
   // ambil rekaman alert yang dibuat atau diperpanjang sejak waktu tertentu
   static async findUpdatedSince(since: Date): Promise<AlertRecord[]> {
     const alerts = await prisma.alert.findMany({ where: { updatedAt: { gte: since } } });
-    return alerts.map((alert) => mapAlertToRecord({ ...alert, reviewer: null }));
+    return alerts.map((alert) => ({
+      ...mapAlertToRecord({ ...alert, reviewer: null }),
+      sidExternalId: alert.sidExternalId,
+    }));
   }
 
   // simpan alert baru beserta kolom rentetan gempa bila ada
@@ -348,6 +353,7 @@ export class AlertRepository {
     description: string | undefined;
     sequence?: AlertSequenceColumns;
     eventTime?: Date;
+    sidExternalId?: string;
   }) {
     return prisma.alert.create({
       data: {
@@ -355,6 +361,7 @@ export class AlertRepository {
         source: data.source,
         description: data.description,
         eventTime: data.eventTime,
+        sidExternalId: data.sidExternalId,
         ...data.sequence,
       },
     });

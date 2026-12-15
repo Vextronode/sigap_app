@@ -1038,3 +1038,98 @@ test("integrasi SID: database gagal saat membangun ulang daftar aktif, dicoba la
     assert.ok(decodeURIComponent(endCalls(calls)[0].url).endsWith(`/alerts/tsunami-${awasTime.toISOString()}/end`));
   });
 });
+
+const putCalls = (calls: SidCall[]) => calls.filter((call) => call.method === "PUT");
+
+/** Backend dimulai ulang: antrean, daftar aktif SID, dan alert di memori hilang. */
+const restartBackend = () => {
+  SidIntegrationService.clearQueueForTest();
+  resetSidActiveRestored();
+  resetUnsavedAlert();
+};
+
+test("integrasi SID: status tsunami resmi dari jalur simpan asli diakhiri setelah backend dimulai ulang", async () => {
+  await withSid(200, async (calls) => {
+    process.env.BMKG_TSUNAMI_STATUS = "AWAS";
+    await arrange({});
+    assert.equal((await runAlertCheck()).level, "RED");
+    await flushSid();
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 1);
+
+    // Status diubah ke NORMAL lewat restart; alert tersimpan apa adanya (event_time kosong).
+    restartBackend();
+    delete process.env.BMKG_TSUNAMI_STATUS;
+    assert.equal((await nextCycle([], { recent: [state.latest!] })).level, "GREEN");
+    await flushSid();
+    assert.deepEqual(endCalls(calls).map((call) => call.url), [`${puts[0].url}/end`]);
+  });
+});
+
+test("integrasi SID: external_id rentetan tetap saat gempa tertua berakhir, juga setelah restart", async () => {
+  await withSid(200, async (calls) => {
+    const first = quake(20, null, FELT, 5.6);
+    const second = quake(2, null, FELT, 4.5);
+    const third = quake(1, null, FELT, 4.2);
+    const fourth = quake(0.5, null, FELT, 4.0);
+
+    await arrange({ quakes: [first, second] });
+    assert.equal((await runAlertCheck()).saved, true);
+    await flushSid();
+    // Gempa pertama berakhir: awal rentetan di database bergeser ke gempa kedua.
+    assert.equal((await nextCycle([second, third])).extended, true);
+    await flushSid();
+    assert.equal((await nextCycle([second, third, fourth])).extended, true);
+    await flushSid();
+
+    const urls = putCalls(calls).map((call) => call.url);
+    assert.equal(urls.length, 3);
+    assert.deepEqual(new Set(urls).size, 1, `external_id berubah: ${urls.join(", ")}`);
+
+    restartBackend();
+    await nextCycle([], { recent: [state.latest!] });
+    await flushSid();
+    assert.deepEqual(endCalls(calls).map((call) => call.url), [`${urls[0]}/end`]);
+  });
+});
+
+test("integrasi SID: level turun karena gempa penentu berakhir memperbarui peringatan yang sama", async () => {
+  await withSid(200, async (calls) => {
+    const main = quake(3, null, FELT, 5.6);
+    const unfelt = quake(1, null, "", 4.0);
+
+    await arrange({ quakes: [main, unfelt] });
+    assert.equal((await runAlertCheck()).level, "ORANGE");
+    await flushSid();
+    const down = await nextCycle([quake(25, null, FELT, 5.6), unfelt]);
+    assert.equal(down.level, "YELLOW");
+    assert.equal(down.saved, true);
+    await flushSid();
+
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 2);
+    assert.equal(puts[1].url, puts[0].url);
+    assert.equal(puts[1].body?.level, "waspada");
+  });
+});
+
+test("integrasi SID: alert yang disimpan ulang setelah database pulih memakai external_id yang sudah dikirim", async () => {
+  await withSid(200, async (calls) => {
+    process.env.BMKG_TSUNAMI_STATUS = "AWAS";
+    await arrange({ dbDown: true });
+    assert.equal((await runAlertCheck()).ok, false);
+    await flushSid();
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 1);
+    const sentId = decodeURIComponent(puts[0].url.split("/alerts/")[1]);
+
+    assert.equal((await nextCycle([], { dbDown: false })).saved, true);
+    assert.equal(state.latest?.sidExternalId, sentId);
+
+    restartBackend();
+    delete process.env.BMKG_TSUNAMI_STATUS;
+    await nextCycle([], { recent: [state.latest!] });
+    await flushSid();
+    assert.deepEqual(endCalls(calls).map((call) => call.url), [`${puts[0].url}/end`]);
+  });
+});

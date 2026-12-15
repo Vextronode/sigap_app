@@ -1,7 +1,7 @@
 import { EarthquakeService } from "../services/earthquake.service.js";
 import { DecisionEngineService } from "../services/decisionEngine.service.js";
 import { AlertService, alertActiveUntil } from "../services/alert.service.js";
-import { decideAlertAction } from "../services/alertSequence.service.js";
+import { continuesSequence, decideAlertAction } from "../services/alertSequence.service.js";
 import { BmkgService } from "../services/bmkg.service.js";
 import {
     NotificationService,
@@ -44,11 +44,36 @@ export function resetSidActiveRestored(): void {
     sidActiveRestored = false;
 }
 
-/** external_id SID sebuah rekaman alert, dengan rumus yang sama seperti saat dikirim. */
+/**
+ * external_id SID sebuah rekaman alert. Rekaman yang dibuat sebelum kolom
+ * sid_external_id ada memakai rumus lama saat dikirim.
+ */
 function sidExternalIdOf(alert: AlertRecord): string | null {
+    if (alert.sidExternalId) return alert.sidExternalId;
     const sidType = sidTypeOf(alert.source);
-    const timeValue = sidType === "gempa" ? alert.episodeStartedAt : alert.eventTime;
+    const timeValue = sidType === "gempa" ? alert.episodeStartedAt : (alert.eventTime ?? alert.updatedAt);
     return timeValue ? buildSidExternalId(sidType, timeValue) : null;
+}
+
+/**
+ * external_id SID untuk hasil siklus ini, tetap selama kejadian yang sama (ADR-060).
+ * Rentetan gempa yang berlanjut, termasuk saat level turun, memakai id peringatan
+ * sebelumnya. Selain itu id baru dari awal rentetan, waktu gempa asal estimasi
+ * tsunami, atau waktu terbit status tsunami resmi.
+ */
+function resolveSidExternalId(result: DecisionResult, reference: AlertRecord | null, issuedAt: Date): string {
+    const sidType = sidTypeOf(result.source);
+    if (
+        sidType === "gempa" &&
+        reference &&
+        sidTypeOf(reference.source) === "gempa" &&
+        continuesSequence(result, reference)
+    ) {
+        const inherited = sidExternalIdOf(reference);
+        if (inherited) return inherited;
+    }
+    const timeValue = sidType === "gempa" ? result.sequence?.startedAt : result.sourceEventTime;
+    return buildSidExternalId(sidType, timeValue ?? issuedAt);
 }
 
 /**
@@ -76,6 +101,7 @@ async function restoreSidActiveAlerts(): Promise<void> {
 const toUnsavedAlert = (
     result: DecisionResult,
     referenceMagnitude: number | null,
+    sidExternalId: string,
     createdAt: Date = new Date()
 ): AlertRecord => {
     const sequence = result.sequence;
@@ -93,6 +119,7 @@ const toUnsavedAlert = (
         episodeStartedAt: sequence ? new Date(sequence.startedAt) : null,
         episodeEventCount: sequence?.eventCount ?? null,
         episodeMaxMagnitude: sequence?.maxMagnitude ?? null,
+        sidExternalId,
         createdAt,
         updatedAt: new Date(),
     };
@@ -132,7 +159,7 @@ async function sendAllClearIfDue(): Promise<void> {
 /**
  * Mengirim atau memperbarui peringatan di SIDUTama secara aman dan terisolasi.
  * Mengikuti spesifikasi integrasi:
- * - external_id stabil berbasis kejadian (gempa-<episodeStartedAt> / tsunami-<eventTime>).
+ * - external_id stabil berbasis kejadian, ditentukan resolveSidExternalId (ADR-060).
  * - Judul dan pesan sama persis dengan notifikasi push SIGAP.
  * - Kegagalan pengiriman tidak menghentikan scheduler atau push notification SIGAP.
  */
@@ -140,6 +167,7 @@ function publishToSid(
     alert: NotifiableAlert,
     notification: OutgoingNotification,
     determiningEarthquake: EarthquakeInfo | null,
+    externalId: string,
     options?: {
         episodeStartedAt?: Date | string | null;
         eventTime?: Date | string | null;
@@ -150,15 +178,6 @@ function publishToSid(
     }
 
     try {
-        const sidType = sidTypeOf(alert.source);
-
-        const timeValue =
-            sidType === "gempa"
-                ? (options?.episodeStartedAt ?? alert.updatedAt)
-                : (options?.eventTime ?? alert.updatedAt);
-
-        const externalId = buildSidExternalId(sidType, timeValue);
-
         const sidPayload = mapToSidAlertInput({
             alert: {
                 ...alert,
@@ -350,7 +369,8 @@ async function runCycle(): Promise<AlertCheckResult> {
         };
         const determiningEq = findDeterminingEarthquake(alertForSid, earthquakes);
         const notification = NotificationService.buildNotification(alertForSid, determiningEq);
-        publishToSid(alertForSid, notification, determiningEq, {
+        const externalId = resolveSidExternalId(result, latestAlert, new Date());
+        publishToSid(alertForSid, notification, determiningEq, externalId, {
             episodeStartedAt: latestAlert.episodeStartedAt ?? result.sequence.startedAt,
             eventTime: result.sequence.eventTime,
         });
@@ -363,6 +383,11 @@ async function runCycle(): Promise<AlertCheckResult> {
     const notify = action.type === "save" && action.notify;
     const referenceMagnitude =
         action.type === "skip" ? (pending?.referenceMagnitude ?? null) : action.referenceMagnitude;
+    // Alert yang belum tersimpan dan disimpan ulang tanpa perubahan tetap memakai id-nya.
+    const sidExternalId =
+        action.type === "skip" && pending?.sidExternalId
+            ? pending.sidExternalId
+            : resolveSidExternalId(result, reference, new Date());
     let saved: Awaited<ReturnType<typeof AlertService.saveAlert>> | null = null;
     try {
         saved = await AlertService.saveAlert(
@@ -370,7 +395,8 @@ async function runCycle(): Promise<AlertCheckResult> {
             result.source,
             result.description,
             result.sequence ? { details: result.sequence, referenceMagnitude } : undefined,
-            result.sourceEventTime
+            result.sourceEventTime,
+            sidExternalId
         );
         unsavedAlert = null;
         console.log(`[AlertScheduler] Alert saved (${result.level}) - ${result.description}`);
@@ -378,9 +404,9 @@ async function runCycle(): Promise<AlertCheckResult> {
         // Alert baru menggantikan pembanding; perpanjangan mempertahankan waktu awalnya;
         // alert yang tidak berubah dibiarkan.
         if (action.type === "save") {
-            unsavedAlert = toUnsavedAlert(result, referenceMagnitude);
+            unsavedAlert = toUnsavedAlert(result, referenceMagnitude, sidExternalId);
         } else if (action.type === "extend" && pending) {
-            unsavedAlert = toUnsavedAlert(result, referenceMagnitude, pending.createdAt);
+            unsavedAlert = toUnsavedAlert(result, referenceMagnitude, sidExternalId, pending.createdAt);
         }
         console.warn(
             `[AlertScheduler] Gagal menyimpan alert ke database (kuota/koneksi). Pemrosesan notifikasi tetap dilanjutkan:`,
@@ -388,7 +414,7 @@ async function runCycle(): Promise<AlertCheckResult> {
         );
     }
 
-    const alertRecord = saved ?? toUnsavedAlert(result, referenceMagnitude);
+    const alertRecord = saved ?? toUnsavedAlert(result, referenceMagnitude, sidExternalId);
     const alert = toNotifiableAlert(
         saved ?? { ...alertRecord, id: null, level: result.level }
     );
@@ -412,7 +438,7 @@ async function runCycle(): Promise<AlertCheckResult> {
     // Dipanggil untuk semua aksi save (level naik, alert baru, maupun level turun).
     // Memakai helper mandiri terpisah dari try push notification.
     if (action.type === "save") {
-        publishToSid(alert, notification, determiningEq, {
+        publishToSid(alert, notification, determiningEq, sidExternalId, {
             episodeStartedAt:
                 alertRecord.episodeStartedAt ??
                 (result.sequence ? new Date(result.sequence.startedAt) : null),
