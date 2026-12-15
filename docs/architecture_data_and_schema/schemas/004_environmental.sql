@@ -17,6 +17,7 @@ CREATE TABLE "alerts" (
     "episode_started_at" TIMESTAMP(3),
     "episode_event_count" INTEGER,
     "episode_max_magnitude" DOUBLE PRECISION,
+    "sid_external_id" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

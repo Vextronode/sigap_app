@@ -186,7 +186,7 @@ Bila integrasi SID aktif, scheduler meneruskan setiap keputusan alert ke SIDUTam
 
 | Field | Nilai |
 |---|---|
-| `external_id` | `gempa-<awal rentetan>` untuk gempa, `tsunami-<waktu kejadian>` untuk tsunami; tetap selama kejadian yang sama |
+| `external_id` | `gempa-<awal rentetan>` untuk rentetan gempa baru, `tsunami-<waktu gempa asal>` untuk estimasi tsunami, `tsunami-<waktu terbit>` untuk status tsunami resmi. Rentetan yang berlanjut (bagian 7.1), termasuk saat level turun, memakai id yang sama. Disimpan pada kolom `sid_external_id` |
 | `type` | `tsunami` untuk status tsunami resmi dan estimasi tsunami, `gempa` untuk lainnya |
 | `level` | `YELLOW`, `ORANGE`, `RED` menjadi `waspada`, `siaga`, `awas` |
 | `title`, `message` | Judul dan isi notifikasi Web Push untuk alert yang sama |
@@ -196,8 +196,8 @@ Bila integrasi SID aktif, scheduler meneruskan setiap keputusan alert ke SIDUTam
 
 - SID mengirim notifikasi hanya untuk peringatan baru dan kenaikan level. Kenaikan magnitudo pada level yang sama dan kembali aman tidak menghasilkan notifikasi di SID.
 - Notifikasi manual admin, simulasi notifikasi, dan `simulate:alert` tidak dikirim ke SID.
-- Pengiriman yang gagal diulang setelah 30 detik, 2 menit, dan 5 menit dengan timeout 10 detik. Respons 401, 403, dan 422 tidak diulang, 404 pada `/end` dianggap selesai, dan 429 diulang setelah `Retry-After`.
-- Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, termasuk setelah `BMKG_TSUNAMI_STATUS` diubah, daftar aktif dibangun ulang dari alert yang dibuat atau diperpanjang dalam 24 jam terakhir pada siklus aman terkonfirmasi pertama, sehingga peringatannya tetap diakhiri (ADR-058). Alert yang gagal disimpan ke database dan antrean yang belum terkirim tidak ikut dibangun ulang; peringatannya berhenti tampil di SID saat `expires_at` habis.
+- Pengiriman yang gagal diulang setelah 30 detik, 2 menit, dan 5 menit dengan timeout 10 detik. Respons 401, 403, dan 422 tidak diulang, 404 pada `/end` dianggap selesai, dan 429 diulang setelah `Retry-After`. `/end` yang masih gagal setelah percobaan terakhir diantrekan lagi pada siklus aman terkonfirmasi berikutnya.
+- Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, termasuk setelah `BMKG_TSUNAMI_STATUS` diubah, daftar aktif dibangun ulang dari `sid_external_id` alert yang dibuat atau diperpanjang dalam 24 jam terakhir pada siklus aman terkonfirmasi pertama, sehingga peringatannya tetap diakhiri (ADR-058, ADR-060). Alert yang belum tersimpan ke database saat backend dimulai ulang dan antrean yang belum terkirim tidak ikut dibangun ulang; peringatannya berhenti tampil di SID saat `expires_at` habis.
 
 # 11. Parameter Konfigurasi
 
