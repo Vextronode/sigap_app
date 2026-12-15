@@ -8,5 +8,6 @@ export const useTsunamiStatus = () =>
     options: {
       staleTime: 120_000,
       refetchInterval: 300_000,
+      refetchOnWindowFocus: true,
     },
   });
