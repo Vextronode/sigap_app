@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { AlertLevel } from "../generated/prisma/enums.js";
 import { ESTIMATED_TSUNAMI_SOURCE, OFFICIAL_TSUNAMI_SOURCE } from "../src/config/alertRules.js";
 import {
@@ -244,4 +244,48 @@ test("SidIntegrationService: System Health mencerminkan hasil pengiriman terakhi
   const failResult = SidIntegrationService.getLastDispatchResult();
   assert.equal(failResult?.ok, false);
   assert.equal(failResult?.error, "HTTP 500: Server Error");
+});
+
+test("SidIntegrationService: /end yang gagal sampai batas percobaan kembali ke daftar aktif, ditolak permanen tidak", async () => {
+  const oldEnv = {
+    enabled: process.env.SID_INTEGRATION_ENABLED,
+    url: process.env.SID_API_BASE_URL,
+    token: process.env.SID_API_TOKEN,
+  };
+  const originalFetch = globalThis.fetch;
+  const statusById: Record<string, number> = { "gempa-gagal": 503, "gempa-ditolak": 422 };
+  process.env.SID_INTEGRATION_ENABLED = "true";
+  process.env.SID_API_BASE_URL = "https://mock-sid.test/api/integrations/v1";
+  process.env.SID_API_TOKEN = "valid-mock-token";
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const id = decodeURIComponent(String(input).split("/alerts/")[1].replace(/\/end$/, ""));
+    return new Response(JSON.stringify({ message: "gagal" }), { status: statusById[id] });
+  }) as typeof fetch;
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: new Date("2026-12-01T00:00:00Z") });
+  const flush = async () => {
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+
+  try {
+    SidIntegrationService.clearQueueForTest();
+    SidIntegrationService.restoreActiveExternalIds(["gempa-gagal", "gempa-ditolak"]);
+    SidIntegrationService.endAllActiveAlerts();
+    assert.deepEqual(SidIntegrationService.getActiveExternalIds(), []);
+
+    // 30 detik + 2 menit + 5 menit: empat percobaan habis.
+    for (let i = 0; i < 10; i++) {
+      mock.timers.tick(60_000);
+      await flush();
+    }
+
+    assert.equal(SidIntegrationService.getStatus().queueSize, 0);
+    assert.deepEqual(SidIntegrationService.getActiveExternalIds(), ["gempa-gagal"]);
+  } finally {
+    mock.timers.reset();
+    globalThis.fetch = originalFetch;
+    process.env.SID_INTEGRATION_ENABLED = oldEnv.enabled;
+    process.env.SID_API_BASE_URL = oldEnv.url;
+    process.env.SID_API_TOKEN = oldEnv.token;
+    SidIntegrationService.clearQueueForTest();
+  }
 });

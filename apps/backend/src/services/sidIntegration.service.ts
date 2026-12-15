@@ -460,6 +460,10 @@ export class SidIntegrationService {
             if (this.queue.get(id) === item) {
               this.queue.delete(id);
             }
+            // /end yang gagal sementara dicoba lagi pada siklus aman berikutnya (ADR-060).
+            if (item.action === "end" && result.retryable) {
+              this.activeExternalIds.add(item.externalId);
+            }
           } else {
             // Tentukan jeda percobaan berikutnya
             let delayMs = RETRY_DELAYS_MS[item.attempts - 1] ?? 300_000;

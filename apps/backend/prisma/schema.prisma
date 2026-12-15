@@ -150,6 +150,10 @@ model Alert {
   episodeEventCount   Int?      @map("episode_event_count")
   episodeMaxMagnitude Float?    @map("episode_max_magnitude")
 
+  // external_id peringatan di SIDUTama, tetap selama kejadian yang sama (ADR-060).
+  // Kosong untuk alert yang dibuat sebelum kolom ini ada.
+  sidExternalId String? @map("sid_external_id")
+
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

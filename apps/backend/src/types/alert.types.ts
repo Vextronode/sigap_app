@@ -98,6 +98,8 @@ export interface AlertRecord {
   episodeStartedAt?: Date | null;
   episodeEventCount?: number | null;
   episodeMaxMagnitude?: number | null;
+  /** external_id peringatan di SID (ADR-060); hanya dibaca scheduler, tidak dikirim lewat API. */
+  sidExternalId?: string | null;
   /** Batas masa aktif alert yang berlaku; null bila mengikuti BMKG_TSUNAMI_STATUS. */
   activeUntil?: Date | null;
   createdAt: Date;

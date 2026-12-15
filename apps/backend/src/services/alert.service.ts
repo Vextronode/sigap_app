@@ -114,7 +114,8 @@ export class AlertService {
     source: string,
     description?: string,
     sequence?: { details: EarthquakeSequence; referenceMagnitude: number | null },
-    sourceEventTime?: string
+    sourceEventTime?: string,
+    sidExternalId?: string
   ) {
     const saved = await AlertRepository.create({
       level,
@@ -122,6 +123,7 @@ export class AlertService {
       description,
       sequence: sequence && toSequenceColumns(sequence.details, sequence.referenceMagnitude),
       eventTime: sourceEventTime ? new Date(sourceEventTime) : undefined,
+      sidExternalId,
     });
     cachedAlertState = null; // Invalidate cache setelah alert baru tersimpan
     return saved;
