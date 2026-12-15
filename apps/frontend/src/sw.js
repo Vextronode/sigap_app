@@ -111,6 +111,28 @@ self.addEventListener("push", (event) => {
   );
 });
 
+// Layanan push dapat mengganti subscription (rotasi/kedaluwarsa). Subscription baru
+// didaftarkan ke server agar notifikasi tetap sampai; yang lama dihapus server saat
+// pengiriman berikutnya dibalas 404/410.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const subscription =
+        event.newSubscription ||
+        (event.oldSubscription && event.oldSubscription.options
+          ? await self.registration.pushManager.subscribe(event.oldSubscription.options)
+          : null);
+      if (!subscription) return;
+      await fetch(`${API_BASE_URL}/public/notifications/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(subscription.toJSON()),
+      });
+    })()
+  );
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   // SEC-13: Validasi URL tujuan klik notifikasi agar hanya relative path resmi aplikasi (mencegah Open Redirect)

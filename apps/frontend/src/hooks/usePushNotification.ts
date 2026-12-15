@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 import { notificationService } from "../services/notificationService";
 
 type PermissionState = "unsupported" | "default" | "denied" | "granted";
@@ -31,6 +32,15 @@ const SERVICE_WORKER_TIMEOUT_MS = 8000;
 const SERVICE_WORKER_NOT_READY_MESSAGE =
   "Service worker belum aktif. Kalau kamu sedang jalankan `npm run dev` biasa, ini memang belum aktif secara default — coba `npm run build && npm run preview`, atau jalankan dev dengan `VITE_PWA_DEV=true`.";
 
+const SUBSCRIBE_FAILED_MESSAGE = "Gagal mendaftarkan notifikasi ke server. Periksa koneksi lalu coba lagi.";
+const UNSUBSCRIBE_FAILED_MESSAGE = "Gagal menonaktifkan notifikasi di server. Periksa koneksi lalu coba lagi.";
+
+/** Kegagalan request ke server diganti pesan untuk warga; error lain memakai pesannya sendiri. */
+const toMessage = (err: unknown, requestFailedMessage: string) => {
+  if (axios.isAxiosError(err)) return requestFailedMessage;
+  return err instanceof Error ? err.message : requestFailedMessage;
+};
+
 const isIos = () => /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 
 /** iOS Safari cuma kasih izin Web Push kalau situs sudah "Add to Home Screen" — batasan platform, bukan bug SIGAP. */
@@ -49,6 +59,8 @@ export const usePushNotification = () => {
     supported ? (Notification.permission as PermissionState) : "unsupported"
   );
   const [isSubscribed, setIsSubscribed] = useState(false);
+  /** Subscription ada di browser, tetapi belum diterima server. */
+  const [needsServerRetry, setNeedsServerRetry] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +77,16 @@ export const usePushNotification = () => {
       .then(async (registration) => {
         const existing = await registration.pushManager.getSubscription();
         setIsSubscribed(!!existing);
+        if (!existing) return;
+        // Kirim ulang ke server setiap halaman dibuka (upsert), agar subscription yang
+        // gagal didaftarkan atau hilang dari server tercatat lagi.
+        try {
+          await notificationService.subscribe(existing.toJSON() as PushSubscriptionJSON);
+          setNeedsServerRetry(false);
+        } catch {
+          setNeedsServerRetry(true);
+          setError(SUBSCRIBE_FAILED_MESSAGE);
+        }
       })
       .catch(() => {
         // service worker belum aktif — biarkan isSubscribed tetap false
@@ -91,12 +113,18 @@ export const usePushNotification = () => {
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKey),
       });
-
-      await notificationService.subscribe(subscription.toJSON() as PushSubscriptionJSON);
-      queryClient.invalidateQueries({ queryKey: ["admin", "subscribers-count"] });
       setIsSubscribed(true);
+      try {
+        await notificationService.subscribe(subscription.toJSON() as PushSubscriptionJSON);
+      } catch (err) {
+        // Subscription sudah ada di browser; tampilkan "Coba lagi" sampai server menerimanya.
+        setNeedsServerRetry(true);
+        throw err;
+      }
+      queryClient.invalidateQueries({ queryKey: ["admin", "subscribers-count"] });
+      setNeedsServerRetry(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal mengaktifkan notifikasi.");
+      setError(toMessage(err, SUBSCRIBE_FAILED_MESSAGE));
     } finally {
       setLoading(false);
     }
@@ -118,8 +146,9 @@ export const usePushNotification = () => {
       }
       queryClient.invalidateQueries({ queryKey: ["admin", "subscribers-count"] });
       setIsSubscribed(false);
+      setNeedsServerRetry(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menonaktifkan notifikasi.");
+      setError(toMessage(err, UNSUBSCRIBE_FAILED_MESSAGE));
     } finally {
       setLoading(false);
     }
@@ -130,6 +159,7 @@ export const usePushNotification = () => {
     needsIosInstall,
     permission,
     isSubscribed,
+    needsServerRetry,
     loading,
     error,
     subscribe,
