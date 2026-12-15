@@ -15,13 +15,19 @@ type StoredDevice = {
 
 const db = new Map<string, StoredDevice>();
 const calls = { markSeen: 0, findAll: 0 };
+/** Database tidak bisa dibaca maupun ditulis. */
+let dbDown = false;
+const whenDbUp = <T>(value: () => T) => {
+  if (dbDown) throw new Error("db down");
+  return value();
+};
 
 mock.module(new URL("../src/repositories/device.repository.ts", import.meta.url).href, {
   namedExports: {
-    findByDeviceCode: async (deviceCode: string) => db.get(deviceCode) ?? null,
+    findByDeviceCode: async (deviceCode: string) => whenDbUp(() => db.get(deviceCode) ?? null),
     findAll: async () => {
       calls.findAll += 1;
-      return [...db.values()];
+      return whenDbUp(() => [...db.values()]);
     },
     create: async (data: { deviceCode: string; name: string; lastSeen: Date }) => {
       const device: StoredDevice = {
@@ -36,6 +42,7 @@ mock.module(new URL("../src/repositories/device.repository.ts", import.meta.url)
     },
     markSeen: async (deviceCode: string, lastSeen: Date) => {
       calls.markSeen += 1;
+      if (dbDown) throw new Error("db down");
       const device = db.get(deviceCode);
       if (!device) throw new Error("P2025");
       Object.assign(device, { status: "ONLINE", lastSeen });
@@ -51,6 +58,8 @@ const { deviceAuthMiddleware, optionalDeviceAuthMiddleware } = await import(
   "../src/middleware/deviceAuth.middleware.js"
 );
 const { validateRegisterDevice, validateStatusQuery } = await import("../src/validators/device.validator.js");
+const { AlertService } = await import("../src/services/alert.service.js");
+const { DeviceController } = await import("../src/controllers/device.controller.js");
 
 const seconds = (value: number) => mock.timers.tick(value * 1000);
 
@@ -122,6 +131,97 @@ test("ringkasan status tidak membaca database pada setiap poll", async () => {
   await DeviceService.recordSeen("UU-STATUS");
   await DeviceService.getSystemStatus();
   assert.ok(calls.findAll - before <= 1);
+});
+
+test("database gagal: ringkasan perangkat memakai daftar dari pembacaan terakhir (D1)", async () => {
+  db.clear();
+  seconds(60);
+  await DeviceService.register("UU-SALINAN", "Unit Utama");
+  await DeviceService.getSystemStatus();
+
+  dbDown = true;
+  try {
+    seconds(31); // cache daftar perangkat kedaluwarsa
+    await DeviceService.recordSeen("UU-SALINAN"); // dalam 60 detik: hanya memori
+    const status = await DeviceService.getSystemStatus();
+    assert.equal(status.status, "ONLINE");
+    assert.equal(status.totalDevices, 1);
+    assert.equal(status.activeDevices, 1);
+  } finally {
+    dbDown = false;
+  }
+});
+
+test("database gagal saat laporan perlu ditulis: waktu lapor tetap tercatat di memori (D1)", async () => {
+  db.clear();
+  seconds(60);
+  await DeviceService.register("UU-LAPOR", "Unit Utama");
+  await DeviceService.getSystemStatus();
+
+  dbDown = true;
+  try {
+    seconds(61);
+    await assert.rejects(DeviceService.recordSeen("UU-LAPOR"), /db down/);
+    seconds(30);
+    const status = await DeviceService.getSystemStatus();
+    assert.equal(status.status, "ONLINE");
+  } finally {
+    dbDown = false;
+  }
+
+  // Penulisan ke database dicoba lagi pada laporan berikutnya.
+  const before = calls.markSeen;
+  await DeviceService.recordSeen("UU-LAPOR");
+  assert.equal(calls.markSeen, before + 1);
+  assert.deepEqual(db.get("UU-LAPOR")?.lastSeen, new Date());
+});
+
+test("database gagal dan daftar perangkat belum pernah terbaca: status UNAVAILABLE (D1)", async () => {
+  DeviceService.resetDeviceCache();
+  dbDown = true;
+  try {
+    const status = await DeviceService.getSystemStatus();
+    assert.equal(status.status, "UNAVAILABLE");
+    assert.equal(status.tone, "neutral");
+    assert.equal(status.label, "Koneksi Alat Tidak Tersedia");
+    assert.equal(status.totalDevices, 0);
+    assert.equal(status.lastSeen, null);
+  } finally {
+    dbDown = false;
+  }
+});
+
+test("/device/status tetap mengirim level saat database gagal (D1)", async () => {
+  DeviceService.resetDeviceCache();
+  const current = mock.method(AlertService, "getCurrentAlert", async () => ({ level: "RED" }) as never);
+  dbDown = true;
+  try {
+    let status = 0;
+    let body: { data?: { level?: string; status?: string } } | null = null;
+    let forwarded: unknown = null;
+    const res = {
+      locals: {},
+      status(code: number) {
+        status = code;
+        return this;
+      },
+      json(value: typeof body) {
+        body = value;
+        return this;
+      },
+    };
+    await DeviceController.getStatus({ query: {} } as never, res as never, ((error: unknown) => {
+      forwarded = error;
+    }) as never);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(forwarded, null);
+    assert.equal(status, 200);
+    assert.equal(body!.data?.level, "RED");
+    assert.equal(body!.data?.status, "UNAVAILABLE");
+  } finally {
+    dbDown = false;
+    current.mock.restore();
+  }
 });
 
 const run = (
