@@ -41,12 +41,13 @@ sequenceDiagram
 | Penulisan `lastSeen` ke database | Paling sering sekali per 60 detik per perangkat; laporan di antaranya dicatat di memori backend |
 | Status sistem `ONLINE` | Minimal satu perangkat aktif |
 | Cache daftar perangkat | 30 detik di memori; status aktif dihitung pada setiap permintaan |
+| Database gagal | Daftar perangkat memakai hasil pembacaan terakhir dan dibaca ulang setelah 30 detik. Waktu lapor tetap dicatat di memori, dan penulisan `lastSeen` dicoba lagi pada laporan berikutnya. Bila daftar perangkat belum pernah terbaca sejak backend dimulai, status sistem `UNAVAILABLE` dengan label "Koneksi Alat Tidak Tersedia" |
 
 Nilai interval berada di `apps/backend/src/config/deviceRules.ts`. Setelah backend restart, status aktif memakai `lastSeen` di database sampai laporan berikutnya masuk.
 
 ## 5.5 Level
 
-Backend memberikan salah satu dari `GREEN`, `YELLOW`, `ORANGE`, `RED`, atau `UNKNOWN`, sesuai alert yang berlaku pada `Rules_Alerts.md`. Bila pembacaan status perangkat gagal, endpoint membalas 500.
+Backend memberikan salah satu dari `GREEN`, `YELLOW`, `ORANGE`, `RED`, atau `UNKNOWN`, sesuai alert yang berlaku pada `Rules_Alerts.md`. Level tetap dikirim saat database gagal, termasuk saat ringkasan koneksi perangkat berstatus `UNAVAILABLE`.
 
 ## 5.6 Firmware Unit Utama
 

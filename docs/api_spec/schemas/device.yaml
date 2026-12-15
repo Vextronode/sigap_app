@@ -9,11 +9,14 @@ DeviceSystemStatus:
       $ref: './shared.yaml#/CurrentStatusLevel'
     status:
       type: string
-      enum: [ONLINE, OFFLINE]
-      description: ONLINE bila minimal satu perangkat melapor dalam 45 detik terakhir
+      enum: [ONLINE, OFFLINE, UNAVAILABLE]
+      description: >
+        ONLINE bila minimal satu perangkat melapor dalam 45 detik terakhir.
+        UNAVAILABLE bila database gagal dan daftar perangkat belum pernah terbaca
+        sejak backend dimulai.
     tone:
       type: string
-      enum: [safe, danger]
+      enum: [safe, danger, neutral]
     label:
       type: string
     description:
