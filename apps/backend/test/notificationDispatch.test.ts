@@ -14,6 +14,13 @@ const state = {
   upserts: 0,
   bodies: [] as string[],
   findLatestArgs: [] as unknown[],
+  /** Database tidak bisa dibaca maupun ditulis. */
+  dbDown: false,
+};
+
+const whenDbUp = <T>(value: () => T) => {
+  if (state.dbDown) throw new Error("db down");
+  return value();
 };
 
 const src = (path: string) => new URL(`../src/${path}`, import.meta.url).href;
@@ -22,11 +29,12 @@ mock.module(src("config/prisma.ts"), {
   namedExports: {
     prisma: {
       pushSubscription: {
-        findMany: async () => state.subscriptions,
-        deleteMany: async ({ where }: { where: { endpoint: { in: string[] } } }) => {
-          state.deleted.push(...where.endpoint.in);
-          return { count: where.endpoint.in.length };
-        },
+        findMany: async () => whenDbUp(() => state.subscriptions),
+        deleteMany: async ({ where }: { where: { endpoint: { in: string[] } } }) =>
+          whenDbUp(() => {
+            state.deleted.push(...where.endpoint.in);
+            return { count: where.endpoint.in.length };
+          }),
         upsert: async () => {
           state.upserts++;
           return {};
@@ -34,7 +42,7 @@ mock.module(src("config/prisma.ts"), {
         count: async () => state.subscriptions.length,
       },
       notificationLog: {
-        create: async () => ({}),
+        create: async () => whenDbUp(() => ({})),
         findFirst: async (args: unknown) => {
           state.findLatestArgs.push(args);
           return null;
@@ -93,6 +101,8 @@ beforeEach(() => {
   state.maxInFlight = 0;
   state.timeouts = [];
   state.upserts = 0;
+  state.dbDown = false;
+  NotificationService.resetSubscriptionCache();
 });
 
 test("dispatch paling banyak 50 pengiriman bersamaan dengan timeout 10 detik", async () => {
@@ -245,4 +255,52 @@ test("log notifikasi terakhir dari database melewati log simulasi", async () => 
     (state.findLatestArgs[0] as { where?: unknown }).where,
     { triggeredBy: { not: "MANUAL_SIMULATION" } }
   );
+});
+
+test("database gagal saat dispatch: daftar subscriber dari pembacaan terakhir tetap dikirimi (A3)", async () => {
+  state.subscriptions = subs(2);
+  await NotificationService.dispatch(notification);
+
+  state.dbDown = true;
+  state.timeouts = [];
+  const result = await NotificationService.dispatch(notification);
+  assert.deepEqual(result, { total: 2, sent: 2, failed: 0 });
+  assert.equal(state.timeouts.length, 2);
+});
+
+test("daftar subscriber dimuat saat backend mulai; database gagal saat mulai tidak melempar (A3)", async () => {
+  state.subscriptions = subs(1);
+  await NotificationService.preloadSubscriptions();
+  state.dbDown = true;
+  assert.deepEqual(await NotificationService.dispatch(notification), { total: 1, sent: 1, failed: 0 });
+
+  NotificationService.resetSubscriptionCache();
+  await NotificationService.preloadSubscriptions();
+});
+
+test("database gagal dan daftar subscriber belum pernah terbaca: dispatch melempar (A3)", async () => {
+  state.dbDown = true;
+  await assert.rejects(NotificationService.dispatch(notification), /db down/);
+});
+
+test("pembacaan berikutnya yang berhasil memperbarui salinan daftar subscriber (A3)", async () => {
+  state.subscriptions = subs(1);
+  await NotificationService.dispatch(notification);
+  state.subscriptions = subs(3);
+  await NotificationService.dispatch(notification);
+
+  state.dbDown = true;
+  assert.equal((await NotificationService.dispatch(notification)).total, 3);
+});
+
+test("penghapusan subscription kedaluwarsa gagal tidak menggagalkan dispatch; endpoint dibuang dari salinan (A3)", async () => {
+  state.subscriptions = [...subs(1), ...subs(1, "gone")];
+  await NotificationService.dispatch(notification);
+
+  state.dbDown = true;
+  state.failures.set(subs(1, "gone")[0].endpoint, 410);
+  assert.deepEqual(await NotificationService.dispatch(notification), { total: 2, sent: 1, failed: 1 });
+
+  state.failures = new Map();
+  assert.deepEqual(await NotificationService.dispatch(notification), { total: 1, sent: 1, failed: 0 });
 });
