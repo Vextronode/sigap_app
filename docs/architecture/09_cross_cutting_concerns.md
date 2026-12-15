@@ -20,17 +20,24 @@
 | Ringkasan status perangkat | Memori backend | 30 detik |
 | Daftar gempa | Memori backend | `EARTHQUAKE_CACHE_TTL_MS`, default 30 detik |
 | Kesehatan sistem | Memori backend | 120 detik |
-| Respons `/api/public/*` | Service worker | Network first, timeout 5 detik |
+| Respons `/api/public/*` | Service worker | Network first, timeout 5 detik, tanpa batas umur. Respons yang disajikan dari cache diberi header `x-sigap-cached-at` berisi header `Date` respons tersimpan |
 
 ## 9.3 Pembaruan Data Frontend
 
-Frontend memakai TanStack Query dengan polling, bukan koneksi real-time (ADR-059). Alert terkini diperbarui setiap `VITE_ALERT_REFETCH_INTERVAL_MS` (default 60 detik).
+Frontend memakai TanStack Query dengan polling, bukan koneksi real-time (ADR-059). Alert terkini diperbarui setiap `VITE_ALERT_REFETCH_INTERVAL_MS` (default 60 detik). Alert terkini dan status tsunami juga diperbarui saat tab kembali aktif, bila data sudah lebih lama dari separuh interval alert (alert) atau 2 menit (tsunami).
 
 | Kondisi | Perilaku |
 |---|---|
-| Pembaruan gagal setelah data pernah dimuat | Kartu alert, gempa, tsunami, peta gempa, cuaca, dan status perangkat tetap menampilkan data terakhir dengan penanda "Data belum diperbarui" beserta jam terakhir berhasil (WIB). Penanda tidak tampil saat perangkat offline karena pemberitahuan offline sudah tampil |
+| Pembaruan gagal setelah data pernah dimuat | Kartu alert, gempa, tsunami, peta gempa, cuaca, dan status perangkat tetap menampilkan data terakhir dengan penanda "Data belum diperbarui" beserta jam terakhir berhasil (WIB), dengan tanggal bila bukan hari ini. Penanda tidak tampil saat perangkat offline karena pemberitahuan offline sudah tampil |
+| Server lambat (lebih dari 5 detik) atau tidak terjangkau saat perangkat online | Service worker menyajikan data dari cache. Kartu yang sama menampilkan penanda "Data belum diperbarui" beserta waktu respons tersimpan dibuat server |
 | Pembaruan gagal sebelum data pernah dimuat | Kartu menampilkan keadaan galat |
 | Respons `429` | Tidak diulang. GET publik ke URL yang sama tidak dikirim sampai waktu `RateLimit-Reset` atau `Retry-After`; bila header tidak terbaca, 60 detik |
+
+Langganan notifikasi warga:
+
+- Bila browser sudah berlangganan, subscription dikirim ulang ke `POST /api/public/notifications/subscribe` setiap halaman dibuka.
+- Bila server belum menerima subscription, ajakan notifikasi menampilkan "Notifikasi belum terdaftar di server" dengan tombol "Coba lagi", bukan status aktif.
+- Service worker mendaftarkan subscription baru ke server saat layanan push menggantinya (`pushsubscriptionchange`).
 
 ## 9.4 Aksesibilitas
 
