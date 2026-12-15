@@ -135,3 +135,32 @@ Opsi 2:
 - Notifikasi di SID tidak selalu sama dengan push SIGAP: kenaikan magnitudo pada level yang sama dan kembali aman tidak menghasilkan notifikasi SID, karena aturan notifikasi ditentukan SID.
 - Antrean dan daftar `external_id` aktif disimpan di memori proses. Setelah restart, peringatan yang belum diakhiri berhenti tampil di SID saat `expires_at` habis.
 - Status tsunami resmi masih mendapat id baru setiap pengingat harian (ADR-045); id tetap ditetapkan saat integrasi InaTEWS diaktifkan.
+
+---
+
+## ADR-058: Daftar Peringatan Aktif SID Dibangun Ulang dari Tabel Alerts Setelah Restart
+
+### Latar Belakang Keputusan
+Daftar `external_id` aktif SID disimpan di memori proses (ADR-049), sehingga hilang saat backend dimulai ulang. Perubahan `BMKG_TSUNAMI_STATUS` hanya berlaku setelah backend dimulai ulang (ADR-045), jadi status tsunami resmi selalu diakhiri oleh proses baru yang tidak mengenal peringatan yang sedang tayang di SID. Pada uji alur alert di VPS uji (10 Desember 2026), status kembali `NORMAL`: SIGAP menampilkan aman, perangkat mati, tetapi SID tetap menampilkan AWAS sampai `expires_at` habis, yaitu 24 jam. Hal yang sama terjadi pada rentetan gempa bila backend dimulai ulang, misalnya saat deploy.
+
+### Alternatif yang Dipertimbangkan
+1. Tetap seperti ADR-049; operator mengakhiri peringatan secara manual di panel SID.
+2. Daftar aktif disimpan di tabel baru.
+3. Daftar aktif dibangun ulang dari tabel `alerts` sekali per proses, sebelum `/end` pertama.
+
+### Keputusan yang Dipilih
+Opsi 3:
+- Pada siklus aman terkonfirmasi pertama setelah backend dimulai, alert yang dibuat atau diperpanjang dalam 24 jam terakhir dibaca dari tabel `alerts`.
+- `external_id` dihitung dengan rumus yang sama seperti saat dikirim: `gempa-<episode_started_at>` dan `tsunami-<event_time>`. Rekaman tanpa nilai tersebut dilewati.
+- Id tersebut digabung dengan daftar di memori, lalu seluruhnya diakhiri seperti biasa. Pembacaan dilakukan sekali per proses; bila database gagal, dicoba lagi pada siklus aman berikutnya.
+
+### Alasan Pemilihan
+- Opsi 1 bergantung pada ingatan operator, sementara SID tetap menampilkan status tertinggi kepada warga.
+- Opsi 2 memerlukan perubahan skema dan penulisan tambahan setiap pengiriman, padahal seluruh data untuk menghitung `external_id` sudah ada di tabel `alerts`.
+- Batas 24 jam mengikuti `expires_at` terlama yang dikirim ke SID, sehingga peringatan yang lebih lama sudah berakhir sendiri.
+
+### Dampak Terhadap Sistem
+- Peringatan yang sudah diakhiri sebelum restart dapat menerima `/end` lagi; balasan 404 dianggap selesai (ADR-049).
+- Alert yang gagal disimpan ke database (Rules_Alerts bagian 7.2) tidak ikut dibangun ulang; peringatannya di SID berakhir saat `expires_at` habis.
+- Antrean pengiriman yang belum selesai tetap hilang saat restart.
+- ADR-049 tetap berlaku kecuali butir daftar `external_id` aktif setelah restart.

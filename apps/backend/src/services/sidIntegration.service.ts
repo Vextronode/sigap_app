@@ -338,6 +338,19 @@ export class SidIntegrationService {
   }
 
   /**
+   * Mencatat ulang externalId yang mungkin masih aktif di SID (setelah backend
+   * dimulai ulang), agar ikut diakhiri pada kondisi aman berikutnya.
+   */
+  public static restoreActiveExternalIds(externalIds: string[]): void {
+    if (!this.isConfigured()) {
+      return;
+    }
+    for (const externalId of externalIds) {
+      this.activeExternalIds.add(externalId);
+    }
+  }
+
+  /**
    * Mengambil daftar externalId yang tercatat aktif di SID
    */
   public static getActiveExternalIds(): string[] {

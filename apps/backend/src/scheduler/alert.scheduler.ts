@@ -14,6 +14,7 @@ import type { AlertRecord, DecisionResult, TsunamiStatusInfo } from "../types/al
 import type { EarthquakeInfo } from "../types/earthquake.types.js";
 import type { NotifiableAlert, OutgoingNotification } from "../types/notification.types.js";
 import { markCycleFinished, markCycleStarted } from "./schedulerStatus.js";
+import { ALERT_ACTIVE_MAX_AGE_MS } from "../config/alertRules.js";
 
 /** Id alert yang notifikasinya sudah diproses tetapi belum tersimpan ke database. */
 const UNSAVED_ALERT_ID = "unsaved";
@@ -29,6 +30,47 @@ let unsavedAlert: AlertRecord | null = null;
 /** Mengosongkan alert yang belum tersimpan di memori (dipakai tes). */
 export function resetUnsavedAlert(): void {
     unsavedAlert = null;
+}
+
+/**
+ * Daftar peringatan aktif SID hanya ada di memori proses, sehingga hilang saat backend
+ * dimulai ulang, termasuk setiap kali BMKG_TSUNAMI_STATUS diubah (ADR-045). Daftar
+ * dibangun ulang dari tabel alerts sekali per proses, sebelum /end pertama (ADR-058).
+ */
+let sidActiveRestored = false;
+
+/** Mengulang pembangunan daftar aktif SID pada siklus aman berikutnya (dipakai tes). */
+export function resetSidActiveRestored(): void {
+    sidActiveRestored = false;
+}
+
+/** external_id SID sebuah rekaman alert, dengan rumus yang sama seperti saat dikirim. */
+function sidExternalIdOf(alert: AlertRecord): string | null {
+    const sidType = sidTypeOf(alert.source);
+    const timeValue = sidType === "gempa" ? alert.episodeStartedAt : alert.eventTime;
+    return timeValue ? buildSidExternalId(sidType, timeValue) : null;
+}
+
+/**
+ * Peringatan di SID berlaku paling lama 24 jam sejak dikirim atau diperpanjang, jadi
+ * hanya alert yang dibuat atau diperpanjang dalam 24 jam terakhir yang dicatat ulang.
+ * Peringatan yang sudah diakhiri sebelum restart menerima /end lagi; SID membalas 404
+ * dan dianggap selesai. Bila database gagal, dicoba lagi pada siklus aman berikutnya.
+ */
+async function restoreSidActiveAlerts(): Promise<void> {
+    if (sidActiveRestored || !SidIntegrationService.isConfigured()) return;
+    try {
+        const alerts = await AlertService.getUpdatedSince(new Date(Date.now() - ALERT_ACTIVE_MAX_AGE_MS));
+        SidIntegrationService.restoreActiveExternalIds(
+            alerts.map(sidExternalIdOf).filter((id): id is string => id !== null)
+        );
+        sidActiveRestored = true;
+    } catch (error) {
+        console.warn(
+            "[AlertScheduler] Gagal membaca alert untuk mengakhiri peringatan SID, dicoba lagi siklus berikutnya:",
+            error instanceof Error ? error.message : error
+        );
+    }
 }
 
 const toUnsavedAlert = (
@@ -243,6 +285,7 @@ async function runCycle(): Promise<AlertCheckResult> {
             // /end bersifat final di SID, jadi hanya dikirim saat aman terkonfirmasi.
             // Setiap external_id keluar dari daftar aktif setelah diantrekan, sehingga
             // siklus GREEN berikutnya tidak mengirim /end ulang.
+            await restoreSidActiveAlerts();
             SidIntegrationService.endAllActiveAlerts();
         }
         return { ...result, saved: false, ok: true };

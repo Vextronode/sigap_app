@@ -20,6 +20,8 @@ type State = {
   logs: Record<string, unknown>[];
   /** Log notifikasi terakhir di database sebelum siklus. */
   lastLog: { level: string; createdAt: Date } | null;
+  /** Rekaman alerts yang diperbarui dalam 24 jam terakhir (findMany). */
+  recent: Record<string, unknown>[];
 };
 
 const initialState = (): State => ({
@@ -36,6 +38,7 @@ const initialState = (): State => ({
   sent: [],
   logs: [],
   lastLog: null,
+  recent: [],
 });
 
 let state = initialState();
@@ -54,6 +57,7 @@ mock.module(src("config/prisma.ts"), {
     prisma: {
       alert: {
         findFirst: async () => whenDbUp(() => state.latest),
+        findMany: async () => whenDbUp(() => state.recent),
         create: async ({ data }: { data: Record<string, unknown> }) =>
           whenDbUp(() => {
             state.saved.push(data);
@@ -119,7 +123,7 @@ mock.module(src("config/webPush.ts"), {
 const { AlertService } = await import("../src/services/alert.service.js");
 const { BmkgService } = await import("../src/services/bmkg.service.js");
 const { NotificationService } = await import("../src/services/notification.service.js");
-const { runAlertCheck, resetUnsavedAlert, CycleInProgressError } = await import(
+const { runAlertCheck, resetUnsavedAlert, resetSidActiveRestored, CycleInProgressError } = await import(
   "../src/scheduler/alert.scheduler.js"
 );
 const { AlertController } = await import("../src/controllers/alert.controller.js");
@@ -979,5 +983,58 @@ test("integrasi SID: perpanjangan menggeser expires_at mengikuti gempa terbaru",
       new Date(String(puts[0].body?.expires_at)).getTime();
     // Gempa susulan terjadi 2 jam setelah gempa utama.
     assert.ok(Math.abs(shiftMs - 2 * 3_600_000) < 60_000, `pergeseran ${shiftMs} ms`);
+  });
+});
+
+test("integrasi SID: /end tetap dikirim setelah backend dimulai ulang (status tsunami resmi)", async () => {
+  await withSid(200, async (calls) => {
+    // Sebelum restart: SIAGA lalu AWAS dari BMKG_TSUNAMI_STATUS, plus rentetan gempa.
+    // Restart (mengganti BMKG_TSUNAMI_STATUS ke NORMAL) mengosongkan memori SID.
+    const awasTime = hoursAgo(0.5);
+    const siagaTime = hoursAgo(1);
+    const episodeStart = hoursAgo(3);
+    resetSidActiveRestored();
+    await arrange({
+      recent: [
+        record({ id: "t2", level: "RED", source: OFFICIAL, eventTime: awasTime, updatedAt: hoursAgo(0.5) }),
+        record({ id: "t1", level: "ORANGE", source: OFFICIAL, eventTime: siagaTime, updatedAt: hoursAgo(1) }),
+        record({ id: "g1", level: "ORANGE", source: "BMKG", episodeStartedAt: episodeStart, updatedAt: hoursAgo(2) }),
+      ],
+    });
+    assert.equal(SidIntegrationService.getActiveExternalIds().length, 0);
+
+    assert.equal((await runAlertCheck()).level, "GREEN");
+    await flushSid();
+
+    assert.deepEqual(
+      endCalls(calls).map((call) => decodeURIComponent(call.url.split("/alerts/")[1])).sort(),
+      [
+        `gempa-${episodeStart.toISOString()}/end`,
+        `tsunami-${awasTime.toISOString()}/end`,
+        `tsunami-${siagaTime.toISOString()}/end`,
+      ].sort()
+    );
+
+    // Daftar dibangun ulang sekali per proses: siklus GREEN berikutnya tidak mengulang /end.
+    await nextCycle([], { recent: state.recent });
+    await flushSid();
+    assert.equal(endCalls(calls).length, 3);
+  });
+});
+
+test("integrasi SID: database gagal saat membangun ulang daftar aktif, dicoba lagi siklus berikutnya", async () => {
+  await withSid(200, async (calls) => {
+    const awasTime = hoursAgo(0.5);
+    const recent = [record({ level: "RED", source: OFFICIAL, eventTime: awasTime, updatedAt: hoursAgo(0.5) })];
+    resetSidActiveRestored();
+    await arrange({ recent, dbDown: true });
+    assert.equal((await runAlertCheck()).level, "GREEN");
+    await flushSid();
+    assert.equal(endCalls(calls).length, 0);
+
+    await nextCycle([], { recent, dbDown: false });
+    await flushSid();
+    assert.equal(endCalls(calls).length, 1);
+    assert.ok(decodeURIComponent(endCalls(calls)[0].url).endsWith(`/alerts/tsunami-${awasTime.toISOString()}/end`));
   });
 });

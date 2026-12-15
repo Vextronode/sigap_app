@@ -294,6 +294,14 @@ export class AlertService {
   }
 
   /**
+   * Rekaman alert yang dibuat atau diperpanjang sejak `since`. Dipakai scheduler
+   * untuk membangun ulang daftar peringatan aktif SID setelah backend dimulai ulang.
+   */
+  static async getUpdatedSince(since: Date): Promise<AlertRecord[]> {
+    return AlertRepository.findUpdatedSince(since);
+  }
+
+  /**
    * Mengambil riwayat alert 30 hari terakhir untuk portal warga
    */
   static async getAllAlerts(): Promise<AlertRecord[]> {

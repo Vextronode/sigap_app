@@ -197,7 +197,7 @@ Bila integrasi SID aktif, scheduler meneruskan setiap keputusan alert ke SIDUTam
 - SID mengirim notifikasi hanya untuk peringatan baru dan kenaikan level. Kenaikan magnitudo pada level yang sama dan kembali aman tidak menghasilkan notifikasi di SID.
 - Notifikasi manual admin, simulasi notifikasi, dan `simulate:alert` tidak dikirim ke SID.
 - Pengiriman yang gagal diulang setelah 30 detik, 2 menit, dan 5 menit dengan timeout 10 detik. Respons 401, 403, dan 422 tidak diulang, 404 pada `/end` dianggap selesai, dan 429 diulang setelah `Retry-After`.
-- Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, peringatan yang belum diakhiri berhenti tampil di SID saat `expires_at` habis.
+- Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, termasuk setelah `BMKG_TSUNAMI_STATUS` diubah, daftar aktif dibangun ulang dari alert yang dibuat atau diperpanjang dalam 24 jam terakhir pada siklus aman terkonfirmasi pertama, sehingga peringatannya tetap diakhiri (ADR-058). Alert yang gagal disimpan ke database dan antrean yang belum terkirim tidak ikut dibangun ulang; peringatannya berhenti tampil di SID saat `expires_at` habis.
 
 # 11. Parameter Konfigurasi
 
