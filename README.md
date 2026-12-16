@@ -134,7 +134,7 @@ Prasyarat: Docker Engine dengan Docker Compose ≥ 2.20, git, dan curl.
 
 | Perintah | Fungsi |
 |---|---|
-| `deploy <tag> [--migrate] [--no-build]` | Build dan jalankan tag baru; otomatis kembali ke tag sebelumnya bila smoke test gagal |
+| `deploy <tag> [--migrate] [--no-build]` | Build dan jalankan tag baru; otomatis kembali ke tag sebelumnya bila smoke test gagal. Deploy ulang tag yang sedang berjalan menyimpan image lama sebagai `<tag>-sebelum` dan kembali ke image itu bila smoke test gagal |
 | `up [--db local\|external]` | Jalankan stack dengan tag aktif (ditolak bila ada migrasi pending) |
 | `down` / `restart [service]` | Hentikan (volume data tetap) / restart stack |
 | `logs [service]` / `status` | Ikuti log / lihat tag aktif, status container, dan riwayat deploy |
