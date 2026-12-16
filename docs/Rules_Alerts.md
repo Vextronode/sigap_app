@@ -90,6 +90,19 @@ Level gempa adalah level tertinggi di antara seluruh gempa aktif, sehingga gempa
 
 Bila level keduanya sama, alert memakai sumber dan deskripsi tsunami. Bila level gempa lebih tinggi, alert memakai sumber gempa dan deskripsinya menyertakan deskripsi tsunami.
 
+Deskripsi alert:
+
+| Kondisi | Deskripsi |
+|---|---|
+| Gempa dirasakan (`ORANGE`) | `Gempa M5.4 dirasakan di sekitar Desa Cibenda.` |
+| Gempa tidak dirasakan (`YELLOW`) | `Gempa M5.2 terdeteksi di sekitar Desa Cibenda, belum dilaporkan dirasakan.` |
+| Estimasi tsunami | `Gempa M7.1 berpotensi tsunami (estimasi dari data BMKG).` |
+| Status tsunami resmi | `BMKG menetapkan status SIAGA tsunami untuk wilayah Pangandaran.` |
+| Gempa penentu level juga gempa asal estimasi tsunami | `Gempa M7.1 dirasakan di sekitar Desa Cibenda dan berpotensi tsunami (estimasi dari data BMKG).` |
+| Gempa lebih tinggi dari status tsunami selain kondisi di atas | Deskripsi gempa disusul deskripsi tsunami |
+
+Magnitudo pada deskripsi adalah magnitudo gempa penentu level, atau gempa asal estimasi untuk deskripsi tsunami. Deskripsi status tsunami pada endpoint status tsunami tidak berubah oleh aturan ini.
+
 Magnitudo tidak dipakai sebagai penentu level. Magnitudo hanya dipakai pada aturan notifikasi rentetan gempa (bagian 7).
 
 # 7. Penyimpanan Alert

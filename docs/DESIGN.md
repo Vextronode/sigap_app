@@ -42,7 +42,7 @@ The system is specifically engineered for a diverse village population with vary
 - **Cards:** The primary container for all data points, using consistent padding and internal alignment.
 - **Buttons:** Large, high-contrast touch targets with clear labels (e.g., "Lihat Semua Kontak").
 - **Badges/Chips:** Used for status indicators (e.g., "NORMAL," "AMAN") with high-contrast color fills.
-- **Status Panels:** Full-width hero banners at the top of the page that change color based on the village's current alert level.
+- **Status Panels:** Full-width hero banners at the top of the page that change color based on the village's current alert level. Content: level label, the short alert description, a tsunami chip when a tsunami status applies but the description does not mention it, the fixed line "Pantau informasi resmi BMKG.", and a "Lihat detail" link that scrolls to the Pangandaran earthquake card (or the tsunami section for an official tsunami status).
 - **Maps:** Simplified, high-contrast map embeds focusing on evacuation routes and assembly points.
 - **Emergency Contacts:** Large, clickable cards that trigger direct calls on mobile devices.
 
