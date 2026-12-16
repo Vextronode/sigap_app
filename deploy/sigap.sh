@@ -35,6 +35,8 @@ Rilis
   deploy <tag> [--migrate] [--no-build]
                             Build image <tag> dari checkout saat ini, jalankan, lalu smoke test.
                             Bila smoke gagal, otomatis kembali ke tag sebelumnya.
+                            Deploy ulang tag yang sedang berjalan menyimpan image lama
+                            sebagai <tag>-sebelum dan kembali ke image itu bila smoke gagal.
                             --migrate  : wajib bila ada migrasi pending (backup DB lalu konfirmasi)
                             --no-build : pakai image <tag> yang sudah ada
                             Exit: 0 = OK, 1 = gagal & rollback berhasil, 2 = rollback juga gagal
@@ -443,8 +445,43 @@ start_stack() {
   compose up -d --wait --wait-timeout 300 --remove-orphans
 }
 
+# Image yang dibangun dari repo (compose.reference.yml). Deploy ulang tag yang sedang
+# berjalan menimpa nama image ini, jadi image lama disimpan dulu dengan tag cadangan.
+SIGAP_IMAGES=(sigap-migrate sigap-backend sigap-web)
+backup_tag_of() { echo "$1-sebelum"; }
+
+# Simpan image <tag> yang ada sebagai <tag>-sebelum; 0 bila backend dan web tersimpan.
+backup_images() {
+  local tag="$1" backup image
+  backup="$(backup_tag_of "$tag")"
+  valid_tag "$backup" || { warn "Tag $tag terlalu panjang untuk tag cadangan; deploy ulang tanpa titik rollback."; return 1; }
+  for image in "${SIGAP_IMAGES[@]}"; do
+    docker image rm "$image:$backup" >/dev/null 2>&1 || true
+    if docker image inspect "$image:$tag" >/dev/null 2>&1; then
+      docker tag "$image:$tag" "$image:$backup"
+    fi
+  done
+  docker image inspect "sigap-backend:$backup" "sigap-web:$backup" >/dev/null 2>&1 || {
+    warn "Image $tag yang berjalan tidak lengkap; deploy ulang tanpa titik rollback."
+    return 1
+  }
+  info "Image $tag yang berjalan disimpan sebagai $backup untuk rollback."
+  log_event "BACKUP IMAGE tag=$tag as=$backup"
+}
+
+# Kembalikan nama <tag> ke image cadangan <tag>-sebelum.
+restore_images() {
+  local tag="$1" backup image
+  backup="$(backup_tag_of "$tag")"
+  for image in "${SIGAP_IMAGES[@]}"; do
+    if docker image inspect "$image:$backup" >/dev/null 2>&1; then
+      docker tag "$image:$backup" "$image:$tag"
+    fi
+  done
+}
+
 cmd_deploy() {
-  local tag="" migrate=0 build=1 previous
+  local tag="" migrate=0 build=1 previous rollback_tag rollback_label backed_up=0
   while (($#)); do
     case "$1" in
       --migrate) migrate=1 ;;
@@ -465,6 +502,9 @@ cmd_deploy() {
   if (( build )); then
     if [[ "$(git -C "$REPO_DIR" describe --tags --exact-match 2>/dev/null || true)" != "$tag" ]]; then
       warn "Checkout saat ini bukan git tag '$tag'; image dibangun dari kode yang ter-checkout."
+    fi
+    if [[ "$previous" == "$tag" ]] && backup_images "$tag"; then
+      backed_up=1
     fi
     info "Build image tag $tag"
     compose build
@@ -489,19 +529,27 @@ cmd_deploy() {
   fi
 
   log_event "DEPLOY FAIL tag=$tag"
-  if [[ -z "$previous" || "$previous" == "$tag" ]]; then
+  # Deploy ulang tag yang sama kembali ke image cadangan dengan nama tag yang sama.
+  rollback_tag="$previous" rollback_label="$previous"
+  if (( backed_up )); then
+    restore_images "$tag"
+    rollback_tag="$tag" rollback_label="image $tag sebelumnya"
+  elif [[ "$previous" == "$tag" ]]; then
+    rollback_tag=""
+  fi
+  if [[ -z "$rollback_tag" ]]; then
     warn "Tidak ada tag sebelumnya untuk rollback."
     exit 2
   fi
-  warn "Deploy $tag gagal; rollback ke $previous (image saja; skema DB tidak dikembalikan)."
-  export SIGAP_IMAGE_TAG="$previous"
+  warn "Deploy $tag gagal; rollback ke $rollback_label (image saja; skema DB tidak dikembalikan)."
+  export SIGAP_IMAGE_TAG="$rollback_tag"
   if start_stack && cmd_smoke; then
-    log_event "ROLLBACK OK tag=$previous"
-    warn "Rollback ke $previous berhasil. Bila $tag sempat menjalankan migrasi, pertimbangkan restore backup pre-$tag."
+    log_event "ROLLBACK OK tag=$rollback_tag"
+    warn "Rollback ke $rollback_label berhasil. Bila $tag sempat menjalankan migrasi, pertimbangkan restore backup pre-$tag."
     exit 1
   fi
-  log_event "ROLLBACK FAIL tag=$previous"
-  warn "Rollback ke $previous juga gagal. Periksa: bash deploy/sigap.sh logs"
+  log_event "ROLLBACK FAIL tag=$rollback_tag"
+  warn "Rollback ke $rollback_label juga gagal. Periksa: bash deploy/sigap.sh logs"
   exit 2
 }
 

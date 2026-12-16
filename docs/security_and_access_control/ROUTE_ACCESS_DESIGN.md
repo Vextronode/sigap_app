@@ -85,7 +85,7 @@ Nilai `x-device-token` dibandingkan dengan satu kunci bersama `DEVICE_SHARED_KEY
 | Status integrasi SID | GET `/api/protected/integrations/sid/status` | Protected | Token valid |
 | Tes koneksi SID | POST `/api/protected/integrations/sid/ping` | Protected | Token valid |
 | Kesehatan sistem | GET `/api/public/system-health`, `/system/health`, `/api/protected/system-health` | Public | - |
-| Pemicu scheduler | GET, POST `/api/public/internal/run-scheduler` | Internal | `CRON_SECRET` |
+| Pemicu scheduler | POST `/api/public/internal/run-scheduler` | Internal | `CRON_SECRET` |
 
 ## 3. Pemetaan Role
 

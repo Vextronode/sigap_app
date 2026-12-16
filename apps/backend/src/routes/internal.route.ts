@@ -23,7 +23,7 @@ function safeTokenCompare(provided: string, expected: string): boolean {
 export const internalRouter = Router();
 
 /**
- * POST & GET /api/public/internal/run-scheduler
+ * POST /api/public/internal/run-scheduler
  *
  * Trigger satu siklus pengecekan alert BMKG + auto-dispatch notifikasi.
  * Pemicu manual atau dari penjadwal eksternal; di lingkungan dengan proses
@@ -34,6 +34,9 @@ export const internalRouter = Router();
  * 1. Authorization: Bearer <CRON_SECRET>
  * 2. x-cron-secret: <CRON_SECRET>
  * (Parameter query ?secret= ditiadakan untuk mencegah kebocoran secret di log URL)
+ *
+ * Hanya POST: siklus mengubah data (alert, push, SID), sehingga tidak boleh terpicu oleh
+ * GET dari prefetch atau pemeriksa tautan.
  */
 const handleScheduler = async (req: Request, res: Response): Promise<void> => {
     const authHeader = req.headers.authorization;
@@ -108,5 +111,4 @@ const handleScheduler = async (req: Request, res: Response): Promise<void> => {
 };
 
 internalRouter.post("/run-scheduler", handleScheduler);
-internalRouter.get("/run-scheduler", handleScheduler);
 
