@@ -306,8 +306,8 @@ test("status tsunami resmi mengikuti BMKG_TSUNAMI_STATUS (ADR-045)", async (t) =
   const redRecord = (ageHours: number, description: string) =>
     record({ level: "RED", source: OFFICIAL, description, createdAt: hoursAgo(ageHours) });
 
-  process.env.BMKG_TSUNAMI_STATUS = "AWAS";
-  const awas = (await BmkgService.getTsunamiStatus()).description;
+  // Deskripsi alert status resmi yang disimpan scheduler.
+  const awas = "BMKG menetapkan status AWAS tsunami untuk wilayah Pangandaran.";
 
   await t.test("terisi, rekaman 30 jam tetap RED", async () => {
     process.env.BMKG_TSUNAMI_STATUS = "AWAS";
@@ -511,10 +511,11 @@ test("rentetan: BMKG menambah wilayah Dirasakan pada gempa yang sama tanpa push 
 
   const revised = { ...event, felt: `${FELT}, II Ciamis, II Banjar`, feltAreas: parseFeltAreas(`${FELT}, II Ciamis, II Banjar`) };
   const result = await nextCycle([revised]);
+  // Deskripsi tidak memuat wilayah Dirasakan, sehingga revisi ini tidak mengubah alert.
   assert.equal(result.saved, false);
-  assert.equal(result.extended, true);
+  assert.notEqual(result.extended, true);
   assert.equal(state.pushLogs, 1);
-  assert.match(String(state.latest?.description), /Ciamis/);
+  assert.equal(state.latest?.description, "Gempa M5.4 dirasakan di sekitar Desa Cibenda.");
 });
 
 test("rentetan: revisi magnitudo BMKG pada gempa yang sama tanpa push ulang", async () => {

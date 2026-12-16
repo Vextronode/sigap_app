@@ -66,9 +66,12 @@ Hanya teks `Potensi` yang terverifikasi dari feed BMKG yang dikenali:
 |---|---|
 | `Tidak berpotensi tsunami` | `TIDAK_BERPOTENSI` |
 | `Gempa ini dirasakan untuk diteruskan pada masyarakat` | `INFORMASI_DIRASAKAN` |
+| `Potensi tsunami untuk diteruskan pada masyarakat` | `BERPOTENSI` |
 | Teks lain | `TIDAK_DIKENAL`, dicatat ke log |
 
-Teks untuk gempa berpotensi tsunami belum terverifikasi, sehingga estimasi `WASPADA` belum dapat aktif sampai teks tersebut ditambahkan pada `TSUNAMI_POTENTIAL_TEXTS`.
+Pencocokan teks tidak membedakan huruf besar dan kecil, dan spasi berlebih diabaikan.
+
+Teks `Potensi` tidak memuat wilayah ancaman, level per wilayah, maupun berakhirnya peringatan. Estimasi `WASPADA` berlaku selama gempa asalnya masih aktif (24 jam), termasuk setelah BMKG mengakhiri peringatan dini tsunami. Status sebelum 24 jam hanya dapat diubah melalui `BMKG_TSUNAMI_STATUS`.
 
 # 6. Penentuan Level
 
@@ -86,6 +89,19 @@ Level tsunami dan level gempa dievaluasi terpisah, lalu level akhir adalah yang 
 Level gempa adalah level tertinggi di antara seluruh gempa aktif, sehingga gempa susulan yang lebih kecil tidak menurunkan level selama gempa penentu masih aktif. Deskripsi alert memakai gempa terbesar pada level tersebut.
 
 Bila level keduanya sama, alert memakai sumber dan deskripsi tsunami. Bila level gempa lebih tinggi, alert memakai sumber gempa dan deskripsinya menyertakan deskripsi tsunami.
+
+Deskripsi alert:
+
+| Kondisi | Deskripsi |
+|---|---|
+| Gempa dirasakan (`ORANGE`) | `Gempa M5.4 dirasakan di sekitar Desa Cibenda.` |
+| Gempa tidak dirasakan (`YELLOW`) | `Gempa M5.2 terdeteksi di sekitar Desa Cibenda, belum dilaporkan dirasakan.` |
+| Estimasi tsunami | `Gempa M7.1 berpotensi tsunami (estimasi dari data BMKG).` |
+| Status tsunami resmi | `BMKG menetapkan status SIAGA tsunami untuk wilayah Pangandaran.` |
+| Gempa penentu level juga gempa asal estimasi tsunami | `Gempa M7.1 dirasakan di sekitar Desa Cibenda dan berpotensi tsunami (estimasi dari data BMKG).` |
+| Gempa lebih tinggi dari status tsunami selain kondisi di atas | Deskripsi gempa disusul deskripsi tsunami |
+
+Magnitudo pada deskripsi adalah magnitudo gempa penentu level, atau gempa asal estimasi untuk deskripsi tsunami. Deskripsi status tsunami pada endpoint status tsunami tidak berubah oleh aturan ini.
 
 Magnitudo tidak dipakai sebagai penentu level. Magnitudo hanya dipakai pada aturan notifikasi rentetan gempa (bagian 7).
 

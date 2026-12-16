@@ -68,6 +68,16 @@ test("klasifikasi Potensi hanya mengenali teks terverifikasi", () => {
     classifyTsunamiPotential("Gempa ini dirasakan untuk diteruskan pada masyarakat"),
     "INFORMASI_DIRASAKAN"
   );
+  // Teks autogempa.json saat gempa M7,6 Bitung (2 Apr 2026) dan M7,7 NTT (15 Agu 2026).
+  assert.equal(
+    classifyTsunamiPotential("Potensi tsunami untuk diteruskan pada masyarakat"),
+    "BERPOTENSI"
+  );
+  // Penulisan pada feed CAP InaTEWS; sama setelah dinormalisasi.
+  assert.equal(
+    classifyTsunamiPotential("Potensi TSUNAMI untuk diteruskan pada masyarakat"),
+    "BERPOTENSI"
+  );
   assert.equal(classifyTsunamiPotential("Berpotensi tsunami"), "TIDAK_DIKENAL");
   assert.equal(classifyTsunamiPotential(""), null);
   assert.equal(classifyTsunamiPotential(undefined), null);
