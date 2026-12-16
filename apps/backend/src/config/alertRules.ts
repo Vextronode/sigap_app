@@ -41,11 +41,11 @@ export const ALERT_RULES = {
 } as const;
 
 /**
- * Teks `Potensi` BMKG yang sudah terverifikasi dari feed. Teks lain bernilai
- * `TIDAK_DIKENAL` dan dicatat ke log; teks gempa berpotensi tsunami ditambahkan
- * setelah terverifikasi dari BMKG (ADR-046).
+ * Teks `Potensi` BMKG yang sudah terverifikasi dari feed, dalam huruf kecil. Teks
+ * lain bernilai `TIDAK_DIKENAL` dan dicatat ke log (ADR-046).
  */
 export const TSUNAMI_POTENTIAL_TEXTS: Readonly<Record<string, TsunamiPotential>> = {
   "tidak berpotensi tsunami": "TIDAK_BERPOTENSI",
   "gempa ini dirasakan untuk diteruskan pada masyarakat": "INFORMASI_DIRASAKAN",
+  "potensi tsunami untuk diteruskan pada masyarakat": "BERPOTENSI",
 };
