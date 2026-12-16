@@ -131,7 +131,7 @@ export default function DashboardPage() {
         <section aria-labelledby="tsunami">
           <SectionHeader
             id="tsunami"
-            title="Monitoring Tsunami"
+            title="Monitoring Tsunami Pangandaran"
             icon={<Siren size={22} />}
           />
           <TsunamiCard
