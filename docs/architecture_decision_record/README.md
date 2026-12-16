@@ -25,7 +25,7 @@ ADR dikelompokkan per domain dalam satu file. Nomor ADR sekuensial lintas file d
 | `ADR_iot_siren_architecture.md` | Arsitektur IoT dan Sirine | ADR-011, 012, 013, 014, 015, 029, 052, 054 |
 | `ADR_api_design.md` | Desain API | ADR-016, 017, 018, 019, 020, 021, 027, 028 |
 | `ADR_sigap_sid_integration.md` | Integrasi SIGAP dan SID | ADR-022, 023, 024, 025, 049, 058, 060 |
-| `ADR_scope_and_alert_policy.md` | Cakupan Produk dan Kebijakan Alert | ADR-031, 032, 033, 034, 035, 036, 037, 038, 040, 041, 042, 043, 044, 045, 046, 047, 051, 053, 055, 056, 057, 059, 061 |
+| `ADR_scope_and_alert_policy.md` | Cakupan Produk dan Kebijakan Alert | ADR-031, 032, 033, 034, 035, 036, 037, 038, 040, 041, 042, 043, 044, 045, 046, 047, 051, 053, 055, 056, 057, 059, 061, 062 |
 
 Integrasi SID mengikuti kontrak integrasi SIDUTama v1 yang disepakati Tim SIDUTama (ADR-049).
 
@@ -78,7 +78,7 @@ Integrasi SID mengikuti kontrak integrasi SIDUTama v1 yang disepakati Tim SIDUTa
 | ADR-043 | Status UNKNOWN Saat BMKG Tidak Dapat Dijangkau | Berlaku | - |
 | ADR-044 | Respons Alert Publik Tanpa Data Peninjau dan Riwayat 30 Hari | Berlaku | - |
 | ADR-045 | Masa Berlaku Alert Status Tsunami Resmi Mengikuti BMKG_TSUNAMI_STATUS | Berlaku | - |
-| ADR-046 | Penyatuan Data Gempa per Kejadian dan Aturan Rentetan Gempa | Berlaku | - |
+| ADR-046 | Penyatuan Data Gempa per Kejadian dan Aturan Rentetan Gempa | Berlaku sebagian | ADR-062 (kata kunci Parigi) |
 | ADR-047 | Konsistensi Isi dan Pengiriman Notifikasi Push | Berlaku | - |
 | ADR-048 | Batas Baca Publik Terpisah untuk Akses Bersamaan dari Satu IP | Berlaku | - |
 | ADR-049 | Peringatan Bencana SIGAP Dikirim ke SIDUTama Mengikuti Kontrak Integrasi v1 | Berlaku sebagian | ADR-058 (daftar aktif setelah restart), ADR-060 (pengulangan /end) |
@@ -94,6 +94,7 @@ Integrasi SID mengikuti kontrak integrasi SIDUTama v1 yang disepakati Tim SIDUTa
 | ADR-059 | Dashboard Memperbarui Data dengan HTTP Polling, Bukan Koneksi Real-Time | Berlaku | - |
 | ADR-060 | external_id SID Disimpan pada Tabel Alerts dan /end yang Gagal Diulang | Berlaku | - |
 | ADR-061 | Estimasi Tsunami Aktif dengan Teks Potensi BMKG yang Terverifikasi | Berlaku | - |
+| ADR-062 | Kata Kunci Dirasakan Parigi Dibatasi Radius Relevansi | Berlaku | - |
 
 ## 5. Menambah ADR Baru
 

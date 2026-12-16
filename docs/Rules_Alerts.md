@@ -43,7 +43,9 @@ Open-Meteo hanya dipakai untuk informasi cuaca dan tidak memengaruhi level kesia
 Gempa dianggap relevan untuk Desa Cibenda bila memenuhi salah satu syarat berikut:
 
 1. Episentrum berada dalam `PANGANDARAN_RADIUS_KM` (default 100 km).
-2. Field `Dirasakan` menyebut wilayah Cibenda, Parigi, atau Pangandaran, berapa pun jaraknya. Pencocokan dilakukan per nama wilayah, sehingga "Kecamatan Parigi" terhitung tetapi "Parigi Moutong" tidak.
+2. Field `Dirasakan` menyebut wilayah Cibenda atau Pangandaran, berapa pun jaraknya.
+
+Gempa dianggap dirasakan di sekitar desa bila `Dirasakan` menyebut Cibenda atau Pangandaran berapa pun jaraknya, atau menyebut Parigi dengan episentrum dalam `PANGANDARAN_RADIUS_KM`. Pencocokan dilakukan per nama wilayah, sehingga "Kecamatan Parigi" terhitung tetapi "Parigi Moutong" tidak. BMKG juga menulis "Parigi" untuk Parigi di Sulawesi Tengah.
 
 Kartu gempa Pangandaran menampilkan gempa relevan terbaru yang berumur paling lama `PANGANDARAN_MAX_AGE_DAYS` (default 7 hari). Batas umur yang sama berlaku untuk titik peta sebaran gempa yang berasal dari `earthquake_records`; titik dari feed BMKG ditampilkan apa adanya. Pin peta dibedakan menurut magnitudo: titik kecil untuk M 3 atau kurang, lingkaran sedang berlabel untuk di atas M 3 sampai di bawah M 7, dan pin bertanda untuk M 7 atau lebih. Pin berdenyut selama masa aktif 24 jam sejak kejadian. Radius adalah filter relevansi, bukan penentu tingkat bahaya. Jarak dihitung dengan rumus Haversine dari koordinat `VILLAGE_LAT` dan `VILLAGE_LON` (default `-7.6838`, `108.5610`) ke episentrum.
 
@@ -82,7 +84,7 @@ Level tsunami dan level gempa dievaluasi terpisah, lalu level akhir adalah yang 
 | Tsunami | Status `AWAS` | `RED` |
 | Tsunami | Status `SIAGA` | `ORANGE` |
 | Tsunami | Status `WASPADA` | `YELLOW` |
-| Gempa | Aktif (berumur paling lama 24 jam) dan `Dirasakan` menyebut Cibenda, Parigi, atau Pangandaran | `ORANGE` |
+| Gempa | Aktif (berumur paling lama 24 jam) dan dirasakan di sekitar desa (bagian 4) | `ORANGE` |
 | Gempa | Aktif | `YELLOW` |
 | - | Tidak ada kondisi di atas | `GREEN` |
 
