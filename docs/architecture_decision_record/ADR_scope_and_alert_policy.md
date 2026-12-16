@@ -564,3 +564,33 @@ Polling berhenti saat tab tidak terlihat. Peringatan yang perlu segera diketahui
 - Setelah alert tercatat, dashboard yang terbuka menampilkannya paling lambat sekitar 2 menit (cache alert 60 detik ditambah interval polling 60 detik), sedangkan Web Push terkirim pada siklus yang mencatat alert.
 - Setiap dashboard warga mengirim sekitar 7 request per menit selama terbuka dan terlihat.
 - Mengubah interval polling memengaruhi perhitungan kapasitas ADR-048.
+
+---
+
+## ADR-061: Estimasi Tsunami Aktif dengan Teks Potensi BMKG yang Terverifikasi
+
+### Latar Belakang Keputusan
+ADR-046 menetapkan hanya teks `Potensi` yang terverifikasi yang dikenali, sehingga estimasi tsunami `WASPADA` belum pernah aktif. Status tsunami resmi hanya berasal dari `BMKG_TSUNAMI_STATUS` yang diisi operator. Arsip `autogempa.json` pada gempa M7,6 Bitung (2 April 2026) dan M7,7 Nagekeo NTT (15 Agustus 2026), keduanya disertai peringatan dini tsunami BMKG, memuat `Potensi` `Potensi tsunami untuk diteruskan pada masyarakat`. Teks yang sama, dengan penulisan huruf berbeda, dipakai feed peringatan tsunami InaTEWS.
+
+Feed peringatan tsunami InaTEWS (`bmkg-content-inatews.storage.googleapis.com/last30tsunamievent.xml`) memuat level `WASPADA` dan `SIAGA` per kabupaten serta buletin berakhirnya peringatan, tetapi tidak tercantum sebagai API resmi BMKG. Ketentuan penggunaan BMKG mensyaratkan izin tertulis untuk integrasi ke aplikasi pihak ketiga dan pengambilan data otomatis melalui API resmi.
+
+### Alternatif yang Dipertimbangkan
+1. Tetap manual sampai ada akses resmi ke status peringatan tsunami.
+2. Mengenali teks `Potensi` yang terverifikasi pada feed gempa yang sudah dipakai, dengan alur estimasi ADR-042 dan ADR-046 tanpa perubahan.
+3. Membaca feed peringatan tsunami InaTEWS sebelum ada izin.
+
+### Keputusan yang Dipilih
+Opsi 2. Teks `Potensi tsunami untuk diteruskan pada masyarakat` diklasifikasikan `BERPOTENSI`. Feed peringatan tsunami InaTEWS tidak dipakai sampai izin diperoleh melalui jalur mitra resmi.
+
+### Alasan Pemilihan
+- Teks berasal dari feed BMKG yang sudah dipakai SIGAP dan terbukti muncul pada kejadian dengan peringatan dini tsunami resmi, sehingga tidak ditebak.
+- SIGAP hanya menyalurkan informasi BMKG. Estimasi tetap dibatasi `WASPADA` dan diberi sumber estimasi, sedangkan level `SIAGA` dan `AWAS` tetap berasal dari BMKG melalui operator.
+- Estimasi hanya dihitung dari gempa yang relevan untuk desa, sehingga gempa berpotensi tsunami di wilayah lain tidak mengubah status SIGAP.
+- Opsi 3 memerlukan izin yang belum dimiliki.
+
+### Dampak Terhadap Sistem
+- Gempa relevan berpotensi tsunami menghasilkan status `WASPADA` bersumber `BMKG (estimasi dari data gempa)`, alert, notifikasi, dan badge `BERPOTENSI TSUNAMI` pada kartu gempa.
+- Estimasi berlaku selama gempa asal aktif (24 jam), termasuk setelah BMKG mengakhiri peringatan. Status sebelum 24 jam hanya dapat diubah melalui `BMKG_TSUNAMI_STATUS`.
+- Bila BMKG menetapkan `SIAGA` atau `AWAS` untuk wilayah Pangandaran, SIGAP menampilkan `WASPADA` sampai operator mengisi `BMKG_TSUNAMI_STATUS`.
+- Section status tsunami pada dashboard warga berjudul "Monitoring Tsunami Pangandaran".
+- Melanjutkan ADR-046.

@@ -66,9 +66,12 @@ Hanya teks `Potensi` yang terverifikasi dari feed BMKG yang dikenali:
 |---|---|
 | `Tidak berpotensi tsunami` | `TIDAK_BERPOTENSI` |
 | `Gempa ini dirasakan untuk diteruskan pada masyarakat` | `INFORMASI_DIRASAKAN` |
+| `Potensi tsunami untuk diteruskan pada masyarakat` | `BERPOTENSI` |
 | Teks lain | `TIDAK_DIKENAL`, dicatat ke log |
 
-Teks untuk gempa berpotensi tsunami belum terverifikasi, sehingga estimasi `WASPADA` belum dapat aktif sampai teks tersebut ditambahkan pada `TSUNAMI_POTENTIAL_TEXTS`.
+Pencocokan teks tidak membedakan huruf besar dan kecil, dan spasi berlebih diabaikan.
+
+Teks `Potensi` tidak memuat wilayah ancaman, level per wilayah, maupun berakhirnya peringatan. Estimasi `WASPADA` berlaku selama gempa asalnya masih aktif (24 jam), termasuk setelah BMKG mengakhiri peringatan dini tsunami. Status sebelum 24 jam hanya dapat diubah melalui `BMKG_TSUNAMI_STATUS`.
 
 # 6. Penentuan Level
 
