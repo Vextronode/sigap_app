@@ -1,9 +1,9 @@
-import { AlertOctagon, AlertTriangle, ShieldAlert, RotateCw } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ArrowRight, ShieldAlert, RotateCw, Waves } from "lucide-react";
 import { AiFillAlert } from "react-icons/ai";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { StateMessage } from "../../../components/ui/StateMessage";
 import { StaleDataNotice } from "../../../components/common/StaleDataNotice";
-import type { CurrentAlert } from "../../../types/dashboard";
+import type { CurrentAlert, TsunamiStatus } from "../../../types/dashboard";
 import { getAlertMeta } from "../../../utils/status";
 import { getSequenceSummary } from "../../../utils/alertSequence";
 import { formatWibLongDateTime } from "../../../utils/date";
@@ -18,8 +18,28 @@ const getDisplaySource = (source?: string) => {
   return source;
 };
 
+const OFFICIAL_TSUNAMI_SOURCE = "BMKG InaTEWS";
+const ESTIMATED_TSUNAMI_SOURCE = "BMKG (estimasi dari data gempa)";
+
+/**
+ * Chip status tsunami bila status tsunami berlaku tetapi deskripsi alert belum
+ * menyebutnya, mis. alert rentetan gempa yang diperpanjang tanpa deskripsi baru.
+ */
+const getTsunamiChip = (alert: CurrentAlert, tsunami: TsunamiStatus | null): string | null => {
+  if (!tsunami || !["WASPADA", "SIAGA", "AWAS"].includes(tsunami.status)) return null;
+  if (/tsunami/i.test(alert.description ?? "")) return null;
+  return tsunami.source === ESTIMATED_TSUNAMI_SOURCE
+    ? "Berpotensi tsunami · estimasi BMKG"
+    : `Status tsunami BMKG: ${tsunami.status}`;
+};
+
+const scrollToSection = (id: string) => {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+};
+
 type CurrentAlertCardProps = {
   alert: CurrentAlert | null;
+  tsunami?: TsunamiStatus | null;
   isLoading?: boolean;
   isError?: boolean;
   staleSince?: number;
@@ -27,6 +47,7 @@ type CurrentAlertCardProps = {
 
 export const CurrentAlertCard = ({ 
   alert, 
+  tsunami = null,
   isLoading = false, 
   isError = false,
   staleSince,
@@ -91,6 +112,12 @@ export const CurrentAlertCard = ({
 
   const meta = getAlertMeta(alert);
   const sequenceSummary = getSequenceSummary(alert);
+  const isActiveAlert = meta.tone === "warning" || meta.tone === "orange" || meta.tone === "danger";
+  const tsunamiChip = isActiveAlert ? getTsunamiChip(alert, tsunami) : null;
+  const detailLink =
+    alert.source === OFFICIAL_TSUNAMI_SOURCE
+      ? { id: "tsunami", label: "Lihat detail tsunami" }
+      : { id: "gempa-pangandaran", label: "Lihat detail gempa Pangandaran" };
 
   const renderStatusIcon = () => {
     switch (meta.tone) {
@@ -133,6 +160,27 @@ export const CurrentAlertCard = ({
       <p className="status-banner__description text-white leading-normal">
         {alert?.description ?? meta.description}
       </p>
+
+      {tsunamiChip && (
+        <span className="status-banner__chip inline-flex items-center gap-1.5 rounded-full bg-white/20 font-bold text-white">
+          <Waves size={14} aria-hidden="true" />
+          {tsunamiChip}
+        </span>
+      )}
+
+      {isActiveAlert && (
+        <>
+          <p className="status-banner__advice text-white">Pantau informasi resmi BMKG.</p>
+          <button
+            type="button"
+            onClick={() => scrollToSection(detailLink.id)}
+            className="status-banner__detail inline-flex items-center gap-1 font-semibold text-white underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            {detailLink.label}
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </>
+      )}
 
       <div className="status-banner__meta flex flex-col items-center w-full">
         {meta.tone !== "neutral" && sequenceSummary && (

@@ -80,6 +80,7 @@ export default function DashboardPage() {
       <div className="dashboard-stack">
         <CurrentAlertCard
           alert={alertQuery.data ?? null}
+          tsunami={tsunamiQuery.data ?? null}
           isLoading={alertQuery.isLoading}
           isError={failedWithoutData(alertQuery)}
           staleSince={getStaleSince(alertQuery)}
@@ -102,14 +103,16 @@ export default function DashboardPage() {
             icon={<TriangleAlert size={22} />}
           />
           <div className="dashboard-stack">
-            <EarthquakeCard
-              title="Info Gempa Pangandaran"
-              earthquake={pangandaranEarthquakeQuery.data ?? null}
-              isLoading={pangandaranEarthquakeQuery.isLoading}
-              isError={failedWithoutData(pangandaranEarthquakeQuery)}
-              staleSince={getStaleSince(pangandaranEarthquakeQuery)}
-              historicalEarthquake={pangandaranHistoryQuery.data ?? null}
-            />
+            <div id="gempa-pangandaran">
+              <EarthquakeCard
+                title="Info Gempa Pangandaran"
+                earthquake={pangandaranEarthquakeQuery.data ?? null}
+                isLoading={pangandaranEarthquakeQuery.isLoading}
+                isError={failedWithoutData(pangandaranEarthquakeQuery)}
+                staleSince={getStaleSince(pangandaranEarthquakeQuery)}
+                historicalEarthquake={pangandaranHistoryQuery.data ?? null}
+              />
+            </div>
             <div className="dashboard-grid dashboard-grid--two">
               <EarthquakeCard
                 title="Info Gempa Indonesia"
