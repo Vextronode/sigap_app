@@ -586,7 +586,7 @@ Untuk keterbacaan banner, dipertimbangkan: field judul baru pada respons alert, 
 ### Keputusan yang Dipilih
 Opsi 2. Teks `Potensi tsunami untuk diteruskan pada masyarakat` diklasifikasikan `BERPOTENSI`. Feed peringatan tsunami InaTEWS tidak dipakai sampai izin diperoleh melalui jalur mitra resmi.
 
-Deskripsi alert diperpendek di backend menjadi satu kalimat per sumber, diawali `Gempa M...` untuk gempa dan estimasi tsunami. Bila gempa penentu level juga gempa asal estimasi, keduanya digabung dalam satu kalimat. Banner menampilkan deskripsi tersebut, chip status tsunami bila status tsunami berlaku tetapi deskripsi belum menyebutnya, kalimat tetap "Pantau informasi resmi BMKG.", dan tautan ke kartu gempa Pangandaran.
+Deskripsi alert diperpendek di backend menjadi satu kalimat per sumber, diawali `Gempa M...` untuk gempa dan estimasi tsunami. Bila gempa penentu level juga gempa asal estimasi, keduanya digabung dalam satu kalimat. Banner menampilkan deskripsi tersebut, chip status tsunami bila status tsunami berlaku tetapi deskripsi belum menyebutnya, kalimat tetap "Pantau informasi resmi BMKG.", dan tautan ke section gempa (section tsunami untuk status tsunami resmi).
 
 ### Alasan Pemilihan
 - Teks berasal dari feed BMKG yang sudah dipakai SIGAP dan terbukti muncul pada kejadian dengan peringatan dini tsunami resmi, sehingga tidak ditebak.
