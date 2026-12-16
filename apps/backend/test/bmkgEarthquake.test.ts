@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   classifyTsunamiPotential,
+  isFeltNearVillage,
   mergeBmkgFeeds,
   parseBmkgDateTime,
   parseFeltAreas,
@@ -92,4 +93,22 @@ test("Dirasakan dipecah menjadi wilayah dan skala MMI", () => {
   assert.deepEqual(parseFeltAreas("Banjar"), [{ area: "Banjar", mmi: null }]);
   assert.deepEqual(parseFeltAreas("-"), []);
   assert.deepEqual(parseFeltAreas(undefined), []);
+});
+
+// BMKG menulis "Parigi" untuk Kecamatan Parigi (Pangandaran) dan Parigi (Sulawesi Tengah).
+test("Parigi hanya dihitung bila episentrum dalam radius desa", () => {
+  const felt = (text: string, distanceToVillage: number) =>
+    isFeltNearVillage({ feltAreas: parseFeltAreas(text), distanceToVillage });
+
+  // 7 Jun 2026: 81 km barat daya Pangandaran, "II Parigi".
+  assert.equal(felt("II Parigi", 81), true);
+  assert.equal(felt("III Kecamatan Parigi", 81), true);
+  // 15 Des 2026: 68 km barat laut Poso, 1.505 km dari desa, "II-III Parigi".
+  assert.equal(felt("II-III Parigi", 1505), false);
+  assert.equal(felt("III Kecamatan Parigi", 1505), false);
+  assert.equal(felt("III Parigi Moutong", 81), false);
+  // Cibenda dan Pangandaran berapa pun jaraknya.
+  assert.equal(felt("III Pangandaran", 250), true);
+  assert.equal(felt("II Parigi, II Pangandaran", 250), true);
+  assert.equal(felt("III Cibenda", 250), true);
 });

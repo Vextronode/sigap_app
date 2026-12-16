@@ -16,7 +16,7 @@ import {
   parseBmkgDateTime,
   parseFeltAreas,
 } from "../utils/bmkgEarthquake.util.js";
-import { ALERT_ACTIVE_MAX_AGE_MS } from "../config/alertRules.js";
+import { ALERT_ACTIVE_MAX_AGE_MS, PANGANDARAN_RADIUS_KM } from "../config/alertRules.js";
 import type {
   BmkgAutogempaResponse,
   BmkgEarthquakeItem,
@@ -37,7 +37,6 @@ const EARTHQUAKE_CACHE_TTL_MS = Number(
   process.env.EARTHQUAKE_CACHE_TTL_MS ?? 30000,
 );
 
-const PANGANDARAN_RADIUS_KM = Number(process.env.PANGANDARAN_RADIUS_KM ?? 100);
 const WEST_JAVA_RADIUS_KM = Number(process.env.WEST_JAVA_RADIUS_KM ?? 350);
 
 // Batas umur gempa yang masih dianggap "relevan" untuk ditampilkan di card
@@ -133,12 +132,12 @@ const isPresent = <T>(value: T | null): value is T => value !== null;
 
 /**
  * Gempa relevan untuk Desa Cibenda: episenter dalam PANGANDARAN_RADIUS_KM, atau
- * dirasakan di wilayah kata kunci desa berapa pun jaraknya (ADR-046).
+ * dirasakan di Cibenda atau Pangandaran berapa pun jaraknya (ADR-046, ADR-062).
  */
 const isRelevantToVillage = (earthquake: EarthquakeInfo): boolean =>
   (Number.isFinite(earthquake.distanceToVillage) &&
     earthquake.distanceToVillage <= PANGANDARAN_RADIUS_KM) ||
-  isFeltNearVillage(earthquake.feltAreas);
+  isFeltNearVillage(earthquake);
 
 /** true bila data live berbeda dari rekaman tersimpan sehingga perlu disimpan ulang. */
 const differsFromRecord = (live: EarthquakeInfo, stored: EarthquakeInfo | undefined): boolean =>

@@ -1,6 +1,7 @@
-import { ALERT_RULES, TSUNAMI_POTENTIAL_TEXTS } from "../config/alertRules.js";
+import { ALERT_RULES, PANGANDARAN_RADIUS_KM, TSUNAMI_POTENTIAL_TEXTS } from "../config/alertRules.js";
 import type {
   BmkgEarthquakeItem,
+  EarthquakeInfo,
   FeltArea,
   TsunamiPotential,
 } from "../types/earthquake.types.js";
@@ -58,17 +59,26 @@ export const parseFeltAreas = (felt: string | undefined): FeltArea[] =>
         : { area: entry, mmi: null };
     });
 
-/**
- * true bila salah satu wilayah dirasakan adalah wilayah kata kunci desa.
- * Dicocokkan per nama wilayah, sehingga "Kecamatan Parigi" cocok tetapi
- * "Parigi Moutong" (Sulawesi Tengah) tidak.
- */
-export const isFeltNearVillage = (feltAreas: FeltArea[]): boolean =>
+const mentionsArea = (feltAreas: FeltArea[], keywords: readonly string[]): boolean =>
   feltAreas.some(({ area }) =>
-    ALERT_RULES.earthquake.feltAreaKeywords.some((keyword) =>
-      new RegExp(`(^|\\s)${keyword}$`, "i").test(area.trim())
-    )
+    keywords.some((keyword) => new RegExp(`(^|\\s)${keyword}$`, "i").test(area.trim()))
   );
+
+/**
+ * true bila gempa dirasakan di wilayah kata kunci desa. Dicocokkan per nama
+ * wilayah, sehingga "Kecamatan Parigi" cocok tetapi "Parigi Moutong" tidak.
+ * "Parigi" hanya dihitung bila episenter dalam PANGANDARAN_RADIUS_KM, karena BMKG
+ * juga menulis "Parigi" untuk Parigi di Sulawesi Tengah (ADR-062).
+ */
+export const isFeltNearVillage = ({
+  feltAreas,
+  distanceToVillage,
+}: Pick<EarthquakeInfo, "feltAreas" | "distanceToVillage">): boolean => {
+  const { feltAreaKeywords, feltAreaKeywordsWithinRadius } = ALERT_RULES.earthquake;
+  if (mentionsArea(feltAreas, feltAreaKeywords)) return true;
+  const withinRadius = Number.isFinite(distanceToVillage) && distanceToVillage <= PANGANDARAN_RADIUS_KM;
+  return withinRadius && mentionsArea(feltAreas, feltAreaKeywordsWithinRadius);
+};
 
 type FeedItems = {
   auto?: BmkgEarthquakeItem | null;
