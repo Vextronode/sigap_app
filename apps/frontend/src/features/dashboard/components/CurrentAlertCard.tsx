@@ -33,6 +33,7 @@ const getTsunamiChip = (alert: CurrentAlert, tsunami: TsunamiStatus | null): str
     : `Status tsunami BMKG: ${tsunami.status}`;
 };
 
+// Target sama dengan tautan sidebar (header section), jarak topbar dari scroll-padding-top.
 const scrollToSection = (id: string) => {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 };
@@ -117,7 +118,7 @@ export const CurrentAlertCard = ({
   const detailLink =
     alert.source === OFFICIAL_TSUNAMI_SOURCE
       ? { id: "tsunami", label: "Lihat detail tsunami" }
-      : { id: "gempa-pangandaran", label: "Lihat detail gempa Pangandaran" };
+      : { id: "earthquake", label: "Lihat detail gempa Pangandaran" };
 
   const renderStatusIcon = () => {
     switch (meta.tone) {
