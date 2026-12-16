@@ -143,8 +143,7 @@ export class DecisionEngineService {
     const evaluated = evaluateEarthquakes(input.earthquakes);
     const earthquake = evaluated?.result ?? null;
 
-    if (tsunami && evaluated && LEVEL_RANK[evaluated.result.level] > LEVEL_RANK[tsunami.level]) {
-      const earthquake = evaluated.result;
+    if (tsunami && evaluated && earthquake && LEVEL_RANK[earthquake.level] > LEVEL_RANK[tsunami.level]) {
       const description =
         origin === evaluated.determining
           ? `${earthquake.description.replace(/\.$/, "")} dan ${ESTIMATE_SUFFIX}.`
