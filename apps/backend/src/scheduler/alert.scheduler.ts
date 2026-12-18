@@ -27,9 +27,17 @@ const UNSAVED_ALERT_ID = "unsaved";
  */
 let unsavedAlert: AlertRecord | null = null;
 
-/** Mengosongkan alert yang belum tersimpan di memori (dipakai tes). */
-export function resetUnsavedAlert(): void {
+/**
+ * Salinan alert terakhir di database, menjadi pembanding saat database gagal dibaca.
+ * Tanpa salinan ini alert yang sudah berlaku dianggap baru, sehingga notifikasi dan
+ * peringatan SID terkirim ulang. Hilang saat backend dimulai ulang.
+ */
+let lastKnownAlert: AlertRecord | null = null;
+
+/** Mengosongkan alert yang disimpan di memori scheduler (dipakai tes). */
+export function resetAlertMemory(): void {
     unsavedAlert = null;
+    lastKnownAlert = null;
 }
 
 /**
@@ -313,15 +321,17 @@ async function runCycle(): Promise<AlertCheckResult> {
     // Simpan, perpanjang, atau lewati sesuai aturan rentetan gempa (ADR-046).
     // Hasil tanpa rentetan (status tsunami) memakai aturan duplikat sebelumnya,
     // termasuk pengingat harian status tsunami resmi (ADR-045).
-    let latestAlert = null;
+    let latestReadOk = true;
     try {
-        latestAlert = await AlertService.getLatestRecord();
+        lastKnownAlert = await AlertService.getLatestRecord();
     } catch (dbError) {
+        latestReadOk = false;
         console.warn(
-            "[AlertScheduler] Gagal membaca alert terakhir:",
+            "[AlertScheduler] Gagal membaca alert terakhir, memakai salinan di memori:",
             dbError instanceof Error ? dbError.message : dbError
         );
     }
+    const latestAlert = lastKnownAlert;
     // Alert yang gagal disimpan menjadi pembanding selama lebih baru dari alert di database.
     const reference =
         unsavedAlert && (!latestAlert || unsavedAlert.createdAt > latestAlert.createdAt)
@@ -332,7 +342,8 @@ async function runCycle(): Promise<AlertCheckResult> {
 
     if (action.type === "skip" && !pending) {
         console.log(`[AlertScheduler] Skipped duplicate alert (${result.level})`);
-        return { ...result, saved: false, ok: true };
+        // Database gagal dibaca: siklus dicatat gagal walau tidak ada yang perlu disimpan.
+        return { ...result, saved: false, ok: latestReadOk };
     }
 
     if (action.type === "extend" && !pending && latestAlert && result.sequence) {
@@ -352,6 +363,19 @@ async function runCycle(): Promise<AlertCheckResult> {
                 dbError instanceof Error ? dbError.message : dbError
             );
         }
+
+        // Salinan ikut diperpanjang walau database gagal, agar SID tidak diperbarui
+        // ulang setiap siklus. Pembacaan database berikutnya menggantikan salinan ini.
+        lastKnownAlert = {
+            ...latestAlert,
+            description: result.description,
+            eventTime: new Date(result.sequence.eventTime),
+            referenceMagnitude: action.referenceMagnitude,
+            episodeStartedAt: new Date(result.sequence.startedAt),
+            episodeEventCount: result.sequence.eventCount,
+            episodeMaxMagnitude: result.sequence.maxMagnitude,
+            sidExternalId: sidExternalIdOf(latestAlert),
+        };
 
         // Perbarui masa aktif dan data peringatan di SID (PUT /alerts/{external_id})
         const alertForSid: NotifiableAlert = {
@@ -399,6 +423,10 @@ async function runCycle(): Promise<AlertCheckResult> {
             sidExternalId
         );
         unsavedAlert = null;
+        lastKnownAlert = {
+            ...toUnsavedAlert(result, referenceMagnitude, sidExternalId, saved.createdAt),
+            id: saved.id,
+        };
         console.log(`[AlertScheduler] Alert saved (${result.level}) - ${result.description}`);
     } catch (dbError) {
         // Alert baru menggantikan pembanding; perpanjangan mempertahankan waktu awalnya;
