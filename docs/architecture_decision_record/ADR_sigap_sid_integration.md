@@ -135,3 +135,74 @@ Opsi 2:
 - Notifikasi di SID tidak selalu sama dengan push SIGAP: kenaikan magnitudo pada level yang sama dan kembali aman tidak menghasilkan notifikasi SID, karena aturan notifikasi ditentukan SID.
 - Antrean dan daftar `external_id` aktif disimpan di memori proses. Setelah restart, peringatan yang belum diakhiri berhenti tampil di SID saat `expires_at` habis.
 - Status tsunami resmi masih mendapat id baru setiap pengingat harian (ADR-045); id tetap ditetapkan saat integrasi InaTEWS diaktifkan.
+
+---
+
+## ADR-058: Daftar Peringatan Aktif SID Dibangun Ulang dari Tabel Alerts Setelah Restart
+
+### Latar Belakang Keputusan
+Daftar `external_id` aktif SID disimpan di memori proses (ADR-049), sehingga hilang saat backend dimulai ulang. Perubahan `BMKG_TSUNAMI_STATUS` hanya berlaku setelah backend dimulai ulang (ADR-045), jadi status tsunami resmi selalu diakhiri oleh proses baru yang tidak mengenal peringatan yang sedang tayang di SID. Pada uji alur alert di VPS uji (10 Desember 2026), status kembali `NORMAL`: SIGAP menampilkan aman, perangkat mati, tetapi SID tetap menampilkan AWAS sampai `expires_at` habis, yaitu 24 jam. Hal yang sama terjadi pada rentetan gempa bila backend dimulai ulang, misalnya saat deploy.
+
+### Alternatif yang Dipertimbangkan
+1. Tetap seperti ADR-049; operator mengakhiri peringatan secara manual di panel SID.
+2. Daftar aktif disimpan di tabel baru.
+3. Daftar aktif dibangun ulang dari tabel `alerts` sekali per proses, sebelum `/end` pertama.
+
+### Keputusan yang Dipilih
+Opsi 3:
+- Pada siklus aman terkonfirmasi pertama setelah backend dimulai, alert yang dibuat atau diperpanjang dalam 24 jam terakhir dibaca dari tabel `alerts`.
+- `external_id` dihitung dengan rumus yang sama seperti saat dikirim: `gempa-<episode_started_at>` dan `tsunami-<event_time>`. Rekaman tanpa nilai tersebut dilewati.
+- Id tersebut digabung dengan daftar di memori, lalu seluruhnya diakhiri seperti biasa. Pembacaan dilakukan sekali per proses; bila database gagal, dicoba lagi pada siklus aman berikutnya.
+
+### Alasan Pemilihan
+- Opsi 1 bergantung pada ingatan operator, sementara SID tetap menampilkan status tertinggi kepada warga.
+- Opsi 2 memerlukan perubahan skema dan penulisan tambahan setiap pengiriman, padahal seluruh data untuk menghitung `external_id` sudah ada di tabel `alerts`.
+- Batas 24 jam mengikuti `expires_at` terlama yang dikirim ke SID, sehingga peringatan yang lebih lama sudah berakhir sendiri.
+
+### Dampak Terhadap Sistem
+- Peringatan yang sudah diakhiri sebelum restart dapat menerima `/end` lagi; balasan 404 dianggap selesai (ADR-049).
+- Alert yang gagal disimpan ke database (Rules_Alerts bagian 7.2) tidak ikut dibangun ulang; peringatannya di SID berakhir saat `expires_at` habis.
+- Antrean pengiriman yang belum selesai tetap hilang saat restart.
+- ADR-049 tetap berlaku kecuali butir daftar `external_id` aktif setelah restart.
+
+---
+
+## ADR-060: external_id SID Disimpan pada Tabel Alerts dan /end yang Gagal Diulang
+
+### Latar Belakang Keputusan
+Bug hunt Desember 2026 menemukan bahwa `external_id` SID yang dihitung ulang dari kolom alert tidak selalu sama dengan id yang pernah dikirim:
+- Alert status tsunami resmi tidak memiliki `event_time`. Saat dikirim, id memakai `updatedAt`; setelah restart, pembangunan ulang daftar aktif (ADR-058) melewati rekaman ini. Karena status tsunami resmi hanya berubah lewat restart (ADR-045), peringatan tsunami resmi di SID tidak pernah diakhiri SIGAP dan tetap tayang sampai `expires_at`, 24 jam.
+- Perpanjangan rentetan menulis `episode_started_at` baru saat gempa tertua berakhir. SID tetap menerima id lama, tetapi perpanjangan berikutnya dan pembangunan ulang setelah restart memakai id baru, sehingga SID menerima peringatan baru dan peringatan lama tidak diakhiri.
+- Level turun karena gempa penentu berakhir menghasilkan id baru, sehingga SID memperlakukannya sebagai peringatan baru dan mengirim notifikasi, padahal penurunan level tidak dinotifikasikan (Rules_Alerts bagian 7.1).
+- `/end` yang gagal empat kali dibuang dari antrean setelah id-nya dikeluarkan dari daftar aktif, sehingga tidak pernah dikirim lagi tanpa restart.
+
+### Alternatif yang Dipertimbangkan
+1. Kolom `sid_external_id` pada tabel `alerts`, diisi saat alert disimpan dan diwariskan selama kejadian yang sama.
+2. Tanpa perubahan skema: `episode_started_at` tidak bergeser selama rentetan berlanjut.
+3. Perbaikan terbatas: id tsunami resmi memakai waktu pembuatan dan penurunan level mewarisi id sebelumnya, tanpa menangani perpanjangan rentetan.
+
+Untuk `/end` yang gagal:
+1. Id dikembalikan ke daftar aktif sehingga siklus aman terkonfirmasi berikutnya mengantrekannya lagi.
+2. `/end` diulang tanpa batas dengan jeda maksimum 5 menit.
+
+### Keputusan yang Dipilih
+Opsi 1 untuk `external_id`:
+- Rentetan gempa yang berlanjut (Rules_Alerts bagian 7.1), termasuk perpanjangan, kenaikan magnitudo, kenaikan level, dan penurunan level, memakai id peringatan sebelumnya.
+- Selain itu id baru: `gempa-<awal rentetan>` untuk gempa, `tsunami-<waktu gempa asal>` untuk estimasi tsunami, dan `tsunami-<waktu terbit>` untuk status tsunami resmi.
+- Alert yang gagal disimpan menyimpan id yang sama di memori dan memakainya saat disimpan ulang.
+- Pembangunan ulang daftar aktif membaca `sid_external_id`. Rekaman yang dibuat sebelum kolom ini ada memakai rumus lama, dengan `updatedAt` untuk status tsunami resmi.
+
+Opsi 1 untuk `/end`: setelah empat percobaan gagal karena kesalahan sementara, id dikembalikan ke daftar aktif. Penolakan permanen (401, 403, 422) tidak dikembalikan.
+
+### Alasan Pemilihan
+- Id yang disimpan tidak bergantung pada kolom yang berubah selama rentetan berlanjut, sehingga satu aturan menyelesaikan ketiga kasus.
+- Opsi 2 mengubah arti `episode_started_at` yang ditampilkan dashboard sebagai awal gempa aktif.
+- Opsi 3 membiarkan rentetan panjang menghasilkan peringatan ganda di SID.
+- Mengembalikan `/end` ke daftar aktif memakai jadwal pengulangan ADR-049 yang sudah ada tanpa parameter baru.
+
+### Dampak Terhadap Sistem
+- Migrasi menambah kolom nullable `alerts.sid_external_id`. Kolom tidak dikirim lewat API.
+- SID tidak lagi menerima peringatan baru dan tidak mengirim notifikasi untuk penurunan level dalam rentetan yang sama.
+- Selama SID gagal, `/end` dicoba lagi dalam putaran empat percobaan setiap siklus aman terkonfirmasi.
+- Status tsunami resmi yang tayang saat versi ini dideploy diakhiri dengan rumus lama; peringatan yang id-nya memakai `updatedAt` dan telah ditinjau admin setelah dikirim tetap berakhir saat `expires_at` habis.
+- ADR-058 tetap berlaku kecuali rumus `external_id` saat pembangunan ulang. ADR-049 tetap berlaku kecuali butir pengulangan `/end`.

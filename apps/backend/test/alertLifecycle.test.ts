@@ -20,6 +20,8 @@ type State = {
   logs: Record<string, unknown>[];
   /** Log notifikasi terakhir di database sebelum siklus. */
   lastLog: { level: string; createdAt: Date } | null;
+  /** Rekaman alerts yang diperbarui dalam 24 jam terakhir (findMany). */
+  recent: Record<string, unknown>[];
 };
 
 const initialState = (): State => ({
@@ -36,6 +38,7 @@ const initialState = (): State => ({
   sent: [],
   logs: [],
   lastLog: null,
+  recent: [],
 });
 
 let state = initialState();
@@ -54,6 +57,7 @@ mock.module(src("config/prisma.ts"), {
     prisma: {
       alert: {
         findFirst: async () => whenDbUp(() => state.latest),
+        findMany: async () => whenDbUp(() => state.recent),
         create: async ({ data }: { data: Record<string, unknown> }) =>
           whenDbUp(() => {
             state.saved.push(data);
@@ -69,18 +73,21 @@ mock.module(src("config/prisma.ts"), {
       },
       pushSubscription: {
         findMany: async () =>
-          Array.from({ length: state.subscribers }, (_, index) => ({
-            endpoint: `https://push.example/${index}`,
-            p256dh: "p",
-            auth: "a",
-          })),
+          whenDbUp(() =>
+            Array.from({ length: state.subscribers }, (_, index) => ({
+              endpoint: `https://push.example/${index}`,
+              p256dh: "p",
+              auth: "a",
+            }))
+          ),
       },
       notificationLog: {
-        create: async ({ data }: { data: Record<string, unknown> }) => {
-          state.pushLogs++;
-          state.logs.push(data);
-          return {};
-        },
+        create: async ({ data }: { data: Record<string, unknown> }) =>
+          whenDbUp(() => {
+            state.pushLogs++;
+            state.logs.push(data);
+            return {};
+          }),
         findFirst: async () => whenDbUp(() => state.lastLog),
       },
     },
@@ -119,7 +126,7 @@ mock.module(src("config/webPush.ts"), {
 const { AlertService } = await import("../src/services/alert.service.js");
 const { BmkgService } = await import("../src/services/bmkg.service.js");
 const { NotificationService } = await import("../src/services/notification.service.js");
-const { runAlertCheck, resetUnsavedAlert, CycleInProgressError } = await import(
+const { runAlertCheck, resetUnsavedAlert, resetSidActiveRestored, CycleInProgressError } = await import(
   "../src/scheduler/alert.scheduler.js"
 );
 const { AlertController } = await import("../src/controllers/alert.controller.js");
@@ -177,6 +184,7 @@ const arrange = async (next: Partial<State>, { keepMemory = false } = {}) => {
   if (!keepMemory) {
     resetUnsavedAlert();
     NotificationService.resetLastSent();
+    NotificationService.resetSubscriptionCache();
   }
   state = { ...initialState(), ...next };
 };
@@ -298,8 +306,8 @@ test("status tsunami resmi mengikuti BMKG_TSUNAMI_STATUS (ADR-045)", async (t) =
   const redRecord = (ageHours: number, description: string) =>
     record({ level: "RED", source: OFFICIAL, description, createdAt: hoursAgo(ageHours) });
 
-  process.env.BMKG_TSUNAMI_STATUS = "AWAS";
-  const awas = (await BmkgService.getTsunamiStatus()).description;
+  // Deskripsi alert status resmi yang disimpan scheduler.
+  const awas = "BMKG menetapkan status AWAS tsunami untuk wilayah Pangandaran.";
 
   await t.test("terisi, rekaman 30 jam tetap RED", async () => {
     process.env.BMKG_TSUNAMI_STATUS = "AWAS";
@@ -503,10 +511,11 @@ test("rentetan: BMKG menambah wilayah Dirasakan pada gempa yang sama tanpa push 
 
   const revised = { ...event, felt: `${FELT}, II Ciamis, II Banjar`, feltAreas: parseFeltAreas(`${FELT}, II Ciamis, II Banjar`) };
   const result = await nextCycle([revised]);
+  // Deskripsi tidak memuat wilayah Dirasakan, sehingga revisi ini tidak mengubah alert.
   assert.equal(result.saved, false);
-  assert.equal(result.extended, true);
+  assert.notEqual(result.extended, true);
   assert.equal(state.pushLogs, 1);
-  assert.match(String(state.latest?.description), /Ciamis/);
+  assert.equal(state.latest?.description, "Gempa M5.4 dirasakan di sekitar Desa Cibenda.");
 });
 
 test("rentetan: revisi magnitudo BMKG pada gempa yang sama tanpa push ulang", async () => {
@@ -736,30 +745,40 @@ test("database gagal: notifikasi terkirim sekali, lalu alert disimpan ulang tanp
   const main = quake(3, null, FELT, 5.6);
   const larger = quake(1, null, FELT, 6.6);
 
-  await arrange({ dbDown: true, quakes: [main], subscribers: 1 });
+  // Daftar subscriber terbaca saat backend mulai, lalu database mati (A3).
+  await arrange({ quakes: [main], subscribers: 1 });
+  await NotificationService.preloadSubscriptions();
+  state.dbDown = true;
   const first = await runAlertCheck();
   assert.equal(first.ok, false);
-  assert.equal(state.pushLogs, 1);
+  assert.equal(state.sent.length, 1);
   assert.equal(state.sent[0].payload.alertId, null);
-  assert.equal(state.logs[0].alertId, null);
 
-  const repeated = await nextCycle([main], { dbDown: true });
+  const repeated = await nextCycle([main], { dbDown: true, sent: state.sent });
   assert.equal(repeated.ok, false);
-  assert.equal(state.pushLogs, 1);
+  assert.equal(state.sent.length, 1);
 
   // Aturan +1,0 M tetap berlaku terhadap alert yang belum tersimpan.
-  await nextCycle([main, larger], { dbDown: true });
-  assert.equal(state.pushLogs, 2);
+  await nextCycle([main, larger], { dbDown: true, sent: state.sent });
+  assert.equal(state.sent.length, 2);
 
-  const recovered = await nextCycle([main, larger]);
+  const recovered = await nextCycle([main, larger], { sent: state.sent });
   assert.equal(recovered.saved, true);
-  assert.equal(state.pushLogs, 2);
+  assert.equal(state.sent.length, 2);
   assert.equal(state.saved.length, 1);
   assert.equal(state.latest?.referenceMagnitude, 6.6);
 
-  const after = await nextCycle([main, larger]);
+  const after = await nextCycle([main, larger], { sent: state.sent });
   assert.equal(after.saved, false);
-  assert.equal(state.pushLogs, 2);
+  assert.equal(state.sent.length, 2);
+});
+
+test("database gagal dan daftar subscriber belum pernah terbaca: push tidak terkirim, siklus tetap berjalan (A3)", async () => {
+  await arrange({ dbDown: true, quakes: [quake(3, null, FELT, 5.6)], subscribers: 1 });
+  const result = await runAlertCheck();
+  assert.equal(result.ok, false);
+  assert.equal(result.level, "ORANGE");
+  assert.equal(state.sent.length, 0);
 });
 
 test("kembali aman dikirim sekali setelah peringatan SIAGA berakhir (TK-06)", async () => {
@@ -979,5 +998,153 @@ test("integrasi SID: perpanjangan menggeser expires_at mengikuti gempa terbaru",
       new Date(String(puts[0].body?.expires_at)).getTime();
     // Gempa susulan terjadi 2 jam setelah gempa utama.
     assert.ok(Math.abs(shiftMs - 2 * 3_600_000) < 60_000, `pergeseran ${shiftMs} ms`);
+  });
+});
+
+test("integrasi SID: /end tetap dikirim setelah backend dimulai ulang (status tsunami resmi)", async () => {
+  await withSid(200, async (calls) => {
+    // Sebelum restart: SIAGA lalu AWAS dari BMKG_TSUNAMI_STATUS, plus rentetan gempa.
+    // Restart (mengganti BMKG_TSUNAMI_STATUS ke NORMAL) mengosongkan memori SID.
+    const awasTime = hoursAgo(0.5);
+    const siagaTime = hoursAgo(1);
+    const episodeStart = hoursAgo(3);
+    resetSidActiveRestored();
+    await arrange({
+      recent: [
+        record({ id: "t2", level: "RED", source: OFFICIAL, eventTime: awasTime, updatedAt: hoursAgo(0.5) }),
+        record({ id: "t1", level: "ORANGE", source: OFFICIAL, eventTime: siagaTime, updatedAt: hoursAgo(1) }),
+        record({ id: "g1", level: "ORANGE", source: "BMKG", episodeStartedAt: episodeStart, updatedAt: hoursAgo(2) }),
+      ],
+    });
+    assert.equal(SidIntegrationService.getActiveExternalIds().length, 0);
+
+    assert.equal((await runAlertCheck()).level, "GREEN");
+    await flushSid();
+
+    assert.deepEqual(
+      endCalls(calls).map((call) => decodeURIComponent(call.url.split("/alerts/")[1])).sort(),
+      [
+        `gempa-${episodeStart.toISOString()}/end`,
+        `tsunami-${awasTime.toISOString()}/end`,
+        `tsunami-${siagaTime.toISOString()}/end`,
+      ].sort()
+    );
+
+    // Daftar dibangun ulang sekali per proses: siklus GREEN berikutnya tidak mengulang /end.
+    await nextCycle([], { recent: state.recent });
+    await flushSid();
+    assert.equal(endCalls(calls).length, 3);
+  });
+});
+
+test("integrasi SID: database gagal saat membangun ulang daftar aktif, dicoba lagi siklus berikutnya", async () => {
+  await withSid(200, async (calls) => {
+    const awasTime = hoursAgo(0.5);
+    const recent = [record({ level: "RED", source: OFFICIAL, eventTime: awasTime, updatedAt: hoursAgo(0.5) })];
+    resetSidActiveRestored();
+    await arrange({ recent, dbDown: true });
+    assert.equal((await runAlertCheck()).level, "GREEN");
+    await flushSid();
+    assert.equal(endCalls(calls).length, 0);
+
+    await nextCycle([], { recent, dbDown: false });
+    await flushSid();
+    assert.equal(endCalls(calls).length, 1);
+    assert.ok(decodeURIComponent(endCalls(calls)[0].url).endsWith(`/alerts/tsunami-${awasTime.toISOString()}/end`));
+  });
+});
+
+const putCalls = (calls: SidCall[]) => calls.filter((call) => call.method === "PUT");
+
+/** Backend dimulai ulang: antrean, daftar aktif SID, dan alert di memori hilang. */
+const restartBackend = () => {
+  SidIntegrationService.clearQueueForTest();
+  resetSidActiveRestored();
+  resetUnsavedAlert();
+};
+
+test("integrasi SID: status tsunami resmi dari jalur simpan asli diakhiri setelah backend dimulai ulang", async () => {
+  await withSid(200, async (calls) => {
+    process.env.BMKG_TSUNAMI_STATUS = "AWAS";
+    await arrange({});
+    assert.equal((await runAlertCheck()).level, "RED");
+    await flushSid();
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 1);
+
+    // Status diubah ke NORMAL lewat restart; alert tersimpan apa adanya (event_time kosong).
+    restartBackend();
+    delete process.env.BMKG_TSUNAMI_STATUS;
+    assert.equal((await nextCycle([], { recent: [state.latest!] })).level, "GREEN");
+    await flushSid();
+    assert.deepEqual(endCalls(calls).map((call) => call.url), [`${puts[0].url}/end`]);
+  });
+});
+
+test("integrasi SID: external_id rentetan tetap saat gempa tertua berakhir, juga setelah restart", async () => {
+  await withSid(200, async (calls) => {
+    const first = quake(20, null, FELT, 5.6);
+    const second = quake(2, null, FELT, 4.5);
+    const third = quake(1, null, FELT, 4.2);
+    const fourth = quake(0.5, null, FELT, 4.0);
+
+    await arrange({ quakes: [first, second] });
+    assert.equal((await runAlertCheck()).saved, true);
+    await flushSid();
+    // Gempa pertama berakhir: awal rentetan di database bergeser ke gempa kedua.
+    assert.equal((await nextCycle([second, third])).extended, true);
+    await flushSid();
+    assert.equal((await nextCycle([second, third, fourth])).extended, true);
+    await flushSid();
+
+    const urls = putCalls(calls).map((call) => call.url);
+    assert.equal(urls.length, 3);
+    assert.deepEqual(new Set(urls).size, 1, `external_id berubah: ${urls.join(", ")}`);
+
+    restartBackend();
+    await nextCycle([], { recent: [state.latest!] });
+    await flushSid();
+    assert.deepEqual(endCalls(calls).map((call) => call.url), [`${urls[0]}/end`]);
+  });
+});
+
+test("integrasi SID: level turun karena gempa penentu berakhir memperbarui peringatan yang sama", async () => {
+  await withSid(200, async (calls) => {
+    const main = quake(3, null, FELT, 5.6);
+    const unfelt = quake(1, null, "", 4.0);
+
+    await arrange({ quakes: [main, unfelt] });
+    assert.equal((await runAlertCheck()).level, "ORANGE");
+    await flushSid();
+    const down = await nextCycle([quake(25, null, FELT, 5.6), unfelt]);
+    assert.equal(down.level, "YELLOW");
+    assert.equal(down.saved, true);
+    await flushSid();
+
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 2);
+    assert.equal(puts[1].url, puts[0].url);
+    assert.equal(puts[1].body?.level, "waspada");
+  });
+});
+
+test("integrasi SID: alert yang disimpan ulang setelah database pulih memakai external_id yang sudah dikirim", async () => {
+  await withSid(200, async (calls) => {
+    process.env.BMKG_TSUNAMI_STATUS = "AWAS";
+    await arrange({ dbDown: true });
+    assert.equal((await runAlertCheck()).ok, false);
+    await flushSid();
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 1);
+    const sentId = decodeURIComponent(puts[0].url.split("/alerts/")[1]);
+
+    assert.equal((await nextCycle([], { dbDown: false })).saved, true);
+    assert.equal(state.latest?.sidExternalId, sentId);
+
+    restartBackend();
+    delete process.env.BMKG_TSUNAMI_STATUS;
+    await nextCycle([], { recent: [state.latest!] });
+    await flushSid();
+    assert.deepEqual(endCalls(calls).map((call) => call.url), [`${puts[0].url}/end`]);
   });
 });

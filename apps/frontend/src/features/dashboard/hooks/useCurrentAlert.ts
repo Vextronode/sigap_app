@@ -10,5 +10,7 @@ export const useCurrentAlert = () =>
     options: {
       staleTime: REFETCH_INTERVAL_MS / 2,
       refetchInterval: REFETCH_INTERVAL_MS,
+      // Tab yang kembali aktif langsung memperbarui level bila data sudah lewat staleTime.
+      refetchOnWindowFocus: true,
     },
   });

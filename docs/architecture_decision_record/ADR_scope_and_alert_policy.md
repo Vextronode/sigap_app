@@ -527,3 +527,133 @@ Opsi 2:
 - Browser modern tidak terpengaruh; script berhenti setelah pemeriksaan lolos.
 - Teks banner berada di `index.html`, terpisah dari komponen React.
 - Penambahan fitur CSS atau JavaScript baru yang tidak didukung versi minimum memerlukan penyesuaian pemeriksaan di `index.html`.
+
+## ADR-059: Dashboard Memperbarui Data dengan HTTP Polling, Bukan Koneksi Real-Time
+
+### Latar Belakang Keputusan
+Dashboard warga dan admin memperbarui data dengan polling TanStack Query sejak awal pengembangan, tetapi alasannya belum pernah dicatat. Perangkat sudah memakai REST polling (ADR-013), sedangkan peringatan yang mendesak dikirim lewat Web Push (ADR-034). Data gempa dan status tsunami tidak didorong oleh BMKG: scheduler mengambilnya setiap `ALERT_SCHEDULER_INTERVAL_MS` (default 60 detik), feed gempa di-cache 30 detik, dan alert yang berlaku di-cache 60 detik. Backend berjalan satu replika di belakang reverse proxy, dan warga dapat berbagi satu IP publik melalui CGNAT atau Wi-Fi desa (ADR-048).
+
+### Alternatif yang Dipertimbangkan
+1. HTTP polling per data dengan interval tetap.
+2. WebSocket: backend mendorong perubahan alert ke setiap dashboard yang terbuka.
+3. Server-Sent Events: koneksi HTTP satu arah dari backend ke dashboard.
+
+### Keputusan yang Dipilih
+Opsi 1. Interval dashboard warga:
+
+| Data | Interval |
+|---|---|
+| Alert yang berlaku | `VITE_ALERT_REFETCH_INTERVAL_MS`, default 60 detik |
+| Gempa Pangandaran, Jawa Barat, Indonesia, dan peta sebaran gempa | 60 detik |
+| Status perangkat | 60 detik |
+| Cuaca dan prakiraan | 180 detik |
+| Status tsunami | 300 detik |
+| Riwayat gempa Pangandaran, kontak darurat, titik evakuasi | Tanpa polling |
+
+Polling berhenti saat tab tidak terlihat. Peringatan yang perlu segera diketahui warga tetap dikirim lewat Web Push saat alert tercatat, tanpa menunggu dashboard dibuka.
+
+### Alasan Pemilihan
+- Keterlambatan ditentukan oleh sumber data, bukan oleh dashboard. Perubahan dari BMKG baru tertangkap pada siklus scheduler berikutnya, ditambah cache feed dan cache alert. Koneksi real-time hanya memangkas interval polling dashboard dari total keterlambatan itu.
+- Web Push sudah menjadi jalur dorong untuk peringatan, sehingga dashboard berfungsi sebagai tampilan rinci, bukan kanal peringatan pertama.
+- Opsi 2 dan 3 menahan satu koneksi terbuka per dashboard pada satu replika backend. Saat kejadian bencana, ketika banyak warga membuka dashboard bersamaan, koneksi yang putus karena jaringan seluler atau batas waktu idle proxy tersambung ulang bersamaan. Polling tidak menyimpan state koneksi di server.
+- Respons polling dapat di-cache di backend dan service worker, dan perilakunya saat gagal sudah ditetapkan: data terakhir tetap tampil dengan penanda, dan `429` ditunda sampai batas direset (ADR-048).
+- Kapasitas batas baca publik ADR-048 dihitung dari jumlah request polling per warga per menit; koneksi real-time memerlukan perhitungan dan batas tersendiri.
+- Mekanisme yang sama dengan perangkat (ADR-013) menjaga satu pola integrasi di backend.
+
+### Dampak Terhadap Sistem
+- Setelah alert tercatat, dashboard yang terbuka menampilkannya paling lambat sekitar 2 menit (cache alert 60 detik ditambah interval polling 60 detik), sedangkan Web Push terkirim pada siklus yang mencatat alert.
+- Setiap dashboard warga mengirim sekitar 7 request per menit selama terbuka dan terlihat.
+- Mengubah interval polling memengaruhi perhitungan kapasitas ADR-048.
+
+---
+
+## ADR-061: Estimasi Tsunami Aktif dengan Teks Potensi BMKG yang Terverifikasi
+
+### Latar Belakang Keputusan
+ADR-046 menetapkan hanya teks `Potensi` yang terverifikasi yang dikenali, sehingga estimasi tsunami `WASPADA` belum pernah aktif. Status tsunami resmi hanya berasal dari `BMKG_TSUNAMI_STATUS` yang diisi operator. Arsip `autogempa.json` pada gempa M7,6 Bitung (2 April 2026) dan M7,7 Nagekeo NTT (15 Agustus 2026), keduanya disertai peringatan dini tsunami BMKG, memuat `Potensi` `Potensi tsunami untuk diteruskan pada masyarakat`. Teks yang sama, dengan penulisan huruf berbeda, dipakai feed peringatan tsunami InaTEWS.
+
+Feed peringatan tsunami InaTEWS (`bmkg-content-inatews.storage.googleapis.com/last30tsunamievent.xml`) memuat level `WASPADA` dan `SIAGA` per kabupaten serta buletin berakhirnya peringatan, tetapi tidak tercantum sebagai API resmi BMKG. Ketentuan penggunaan BMKG mensyaratkan izin tertulis untuk integrasi ke aplikasi pihak ketiga dan pengambilan data otomatis melalui API resmi.
+
+Deskripsi alert gabungan gempa dan estimasi tsunami mencapai empat kalimat, sedangkan deskripsi alert ditampilkan pada banner status utama, menjadi isi notifikasi push, dan dibaca integrasi SID (magnitudo dari pola `Gempa M...`).
+
+### Alternatif yang Dipertimbangkan
+1. Tetap manual sampai ada akses resmi ke status peringatan tsunami.
+2. Mengenali teks `Potensi` yang terverifikasi pada feed gempa yang sudah dipakai, dengan alur estimasi ADR-042 dan ADR-046 tanpa perubahan.
+3. Membaca feed peringatan tsunami InaTEWS sebelum ada izin.
+
+Untuk keterbacaan banner, dipertimbangkan: field judul baru pada respons alert, judul yang disusun di frontend, atau memperpendek deskripsi alert di backend.
+
+### Keputusan yang Dipilih
+Opsi 2. Teks `Potensi tsunami untuk diteruskan pada masyarakat` diklasifikasikan `BERPOTENSI`. Feed peringatan tsunami InaTEWS tidak dipakai sampai izin diperoleh melalui jalur mitra resmi.
+
+Deskripsi alert diperpendek di backend menjadi satu kalimat per sumber, diawali `Gempa M...` untuk gempa dan estimasi tsunami. Bila gempa penentu level juga gempa asal estimasi, keduanya digabung dalam satu kalimat. Banner menampilkan deskripsi tersebut, chip status tsunami bila status tsunami berlaku tetapi deskripsi belum menyebutnya, kalimat tetap "Pantau informasi resmi BMKG.", dan tautan ke section gempa (section tsunami untuk status tsunami resmi).
+
+### Alasan Pemilihan
+- Teks berasal dari feed BMKG yang sudah dipakai SIGAP dan terbukti muncul pada kejadian dengan peringatan dini tsunami resmi, sehingga tidak ditebak.
+- SIGAP hanya menyalurkan informasi BMKG. Estimasi tetap dibatasi `WASPADA` dan diberi sumber estimasi, sedangkan level `SIAGA` dan `AWAS` tetap berasal dari BMKG melalui operator.
+- Estimasi hanya dihitung dari gempa yang relevan untuk desa, sehingga gempa berpotensi tsunami di wilayah lain tidak mengubah status SIGAP.
+- Opsi 3 memerlukan izin yang belum dimiliki.
+- Deskripsi singkat dari backend membuat banner, notifikasi push, dan SID memakai teks yang sama tanpa field atau salinan logika baru. Rincian wilayah dirasakan dan estimasi tsunami tetap tersedia pada kartu gempa dan kartu status tsunami.
+- Alert rentetan gempa yang diperpanjang dapat tetap memakai deskripsi tanpa informasi tsunami, sehingga chip menampilkan status tsunami yang berlaku.
+
+### Dampak Terhadap Sistem
+- Gempa relevan berpotensi tsunami menghasilkan status `WASPADA` bersumber `BMKG (estimasi dari data gempa)`, alert, notifikasi, dan badge `BERPOTENSI TSUNAMI` pada kartu gempa.
+- Estimasi berlaku selama gempa asal aktif (24 jam), termasuk setelah BMKG mengakhiri peringatan. Status sebelum 24 jam hanya dapat diubah melalui `BMKG_TSUNAMI_STATUS`.
+- Bila BMKG menetapkan `SIAGA` atau `AWAS` untuk wilayah Pangandaran, SIGAP menampilkan `WASPADA` sampai operator mengisi `BMKG_TSUNAMI_STATUS`.
+- Section status tsunami pada dashboard warga berjudul "Monitoring Tsunami Pangandaran".
+- Deskripsi alert tidak lagi memuat daftar wilayah dirasakan, sehingga revisi wilayah dirasakan oleh BMKG pada gempa yang sama tidak mengubah alert.
+- Deskripsi alert status tsunami resmi berubah teks, sehingga status resmi yang sedang berlaku saat pembaruan diterapkan diterbitkan ulang satu kali.
+- Melanjutkan ADR-046.
+
+---
+
+## ADR-062: Kata Kunci Dirasakan Parigi Dibatasi Radius Relevansi
+
+### Latar Belakang Keputusan
+ADR-046 menghitung gempa sebagai dirasakan di sekitar Desa Cibenda bila field `Dirasakan` BMKG menyebut Cibenda, Parigi, atau Pangandaran berapa pun jaraknya, dicocokkan per nama wilayah. Field `Dirasakan` berupa teks nama wilayah tanpa kode provinsi atau kabupaten. BMKG menulis "Parigi" untuk Kecamatan Parigi, Pangandaran (gempa 7 Juni 2026, 81 km barat daya Pangandaran, "II Parigi") dan untuk Parigi di Sulawesi Tengah (gempa 15 Desember 2026, 68 km barat laut Poso, "II-III Parigi"). Gempa Poso tersebut terbaca sebagai gempa Pangandaran dan memperpanjang alert `ORANGE`. Sejak ADR-061, gempa Sulawesi Tengah yang berpotensi tsunami dan dirasakan di "Parigi" juga akan menghasilkan estimasi tsunami `WASPADA`.
+
+### Alternatif yang Dipertimbangkan
+1. "Parigi" hanya dihitung bila daftar `Dirasakan` yang sama juga menyebut Cibenda atau Pangandaran, atau episentrum dalam `PANGANDARAN_RADIUS_KM`.
+2. "Parigi" hanya dihitung bila daftar `Dirasakan` yang sama juga menyebut Cibenda atau Pangandaran.
+3. "Parigi" hanya dihitung bila episentrum dalam `WEST_JAVA_RADIUS_KM`.
+4. Kata kunci "Parigi" dihapus.
+
+### Keputusan yang Dipilih
+Opsi 1. Cibenda dan Pangandaran tetap dihitung berapa pun jaraknya. "Parigi" dihitung bila episentrum dalam `PANGANDARAN_RADIUS_KM`. Bila daftar yang sama menyebut Cibenda atau Pangandaran, gempa sudah terhitung lewat kata kunci tersebut.
+
+### Alasan Pemilihan
+- Satu-satunya data BMKG yang membedakan kedua Parigi adalah lokasi episentrum.
+- `PANGANDARAN_RADIUS_KM` sudah menjadi radius relevansi desa, sehingga tidak ada ambang baru.
+- Opsi 2 menurunkan gempa 7 Juni 2026 yang dirasakan di Kecamatan Parigi menjadi `YELLOW`. Opsi 3 memakai radius yang ditetapkan untuk kartu Jawa Barat. Opsi 4 menghilangkan kata kunci kecamatan desa.
+
+### Dampak Terhadap Sistem
+- Gempa di luar `PANGANDARAN_RADIUS_KM` yang hanya dilaporkan dirasakan di "Parigi" tidak relevan untuk desa, tidak tampil di kartu gempa Pangandaran, dan tidak menentukan level maupun estimasi tsunami.
+- Gempa yang sudah tersimpan di `earthquake_records` dinilai ulang saat dibaca; tidak ada perubahan data.
+- `PANGANDARAN_RADIUS_KM` dibaca dari konfigurasi aturan alert dan dipakai bersama oleh filter relevansi dan penentuan dirasakan.
+- Mengubah sebagian ADR-046.
+
+---
+
+## ADR-063: Status Tsunami Diperbarui Setiap 60 Detik dengan Cache Backend
+
+### Latar Belakang Keputusan
+ADR-059 menetapkan polling status tsunami setiap 300 detik, sedangkan alert yang berlaku setiap 60 detik. Saat status tsunami berubah, banner dapat menampilkan level baru sementara kartu status tsunami masih menampilkan status lama hingga 5 menit (TK-08). Endpoint `/tsunami/status` tidak memiliki cache backend: setiap request membaca `earthquake_records` untuk estimasi tsunami. Polling 60 detik tanpa cache menaikkan pembacaan database dari endpoint ini sebanyak lima kali, sebanding dengan jumlah warga yang membuka dashboard.
+
+### Alternatif yang Dipertimbangkan
+1. Polling status tsunami 60 detik tanpa perubahan backend.
+2. Polling 60 detik dengan cache backend 60 detik pada endpoint status tsunami publik.
+3. Satu snapshot dashboard untuk banner, status tsunami, dan gempa yang dibangun scheduler.
+
+### Keputusan yang Dipilih
+Opsi 2. Dashboard memperbarui status tsunami setiap 60 detik (`staleTime` 30 detik). Endpoint status tsunami publik menyimpan hasil `getTsunamiStatus()` dalam cache memori 60 detik. Scheduler dan evaluasi alert yang berlaku tetap membaca status tsunami tanpa cache tersebut.
+
+### Alasan Pemilihan
+- Interval yang sama dengan banner membatasi perbedaan banner dan kartu status tsunami pada umur cache dan interval polling, sama dengan banner (sekitar 2 menit).
+- Cache backend membuat pembacaan database dari endpoint ini sekitar satu kali per menit, tidak bergantung jumlah warga.
+- Scheduler tanpa cache tidak menunda penyimpanan alert dan notifikasi.
+- Opsi 3 mengubah kontrak API dan alur scheduler, sehingga dicatat sebagai pengembangan lanjutan TK-08.
+
+### Dampak Terhadap Sistem
+- Setiap dashboard warga mengirim sekitar 8 request per menit selama terbuka dan terlihat, masih di bawah 12 request per warga per menit yang menjadi dasar batas baca publik ADR-048.
+- Status tsunami pada dashboard tertinggal paling lama sekitar 2 menit dari data sumber.
+- Mengubah baris status tsunami pada tabel interval ADR-059.

@@ -1,5 +1,6 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "../stores/authStore";
+import { CACHED_AT_HEADER, markCachedData } from "../utils/queryFreshness";
 
 /**
  * TK-07: setelah 429, GET publik ke URL yang sama tidak dikirim sampai batas direset.
@@ -63,7 +64,14 @@ apiClient.interceptors.request.use((config) => {
 
 // Interceptor response: menangani token kedaluwarsa atau penolakan 401 Unauthorized secara global
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const cachedAtValue = Date.parse(String(response.headers?.[CACHED_AT_HEADER] ?? ""));
+    if (!Number.isNaN(cachedAtValue)) {
+      markCachedData(response.data, cachedAtValue);
+      markCachedData(response.data?.data, cachedAtValue);
+    }
+    return response;
+  },
   (error) => {
     const rateLimitKey = error.response?.status === 429 ? publicGetKey(error.config) : null;
     if (rateLimitKey) {

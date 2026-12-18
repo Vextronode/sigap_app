@@ -5,7 +5,8 @@
 | Sistem | Arah | Protokol | Fungsi |
 |---|---|---|---|
 | BMKG `api.bmkg.go.id` | SIGAP ke BMKG | HTTPS | Prakiraan cuaca |
-| BMKG `data.bmkg.go.id` | SIGAP ke BMKG | HTTPS | Data gempa dan shakemap |
+| BMKG `www.bmkg.go.id/publik/gempa` | SIGAP ke BMKG | HTTPS | Data gempa (`/publik/gempa`, `/m5`, `/dirasakan`) |
+| BMKG `data.bmkg.go.id/DataMKG/TEWS/<file>.mmi.jpg` | Browser ke BMKG | HTTPS | Gambar shakemap di kartu gempa dan notifikasi push. Sejak Desember 2026 BMKG mengalihkan alamat ini dan menolak gambar dimuat dari situs lain; kartu gempa menampilkan tautan ke situs BMKG |
 | Open-Meteo `api.open-meteo.com` | SIGAP ke Open-Meteo | HTTPS | Cuaca terkini dan prakiraan harian |
 | Layanan push browser | SIGAP ke layanan push | Web Push (VAPID) | Notifikasi ke warga |
 | SIDUTama `/api/integrations/v1` | SIGAP ke SID | HTTPS, Bearer token | Peringatan bencana di halaman publik dan notifikasi akun warga SID |

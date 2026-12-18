@@ -16,6 +16,7 @@
 | episode_started_at | TIMESTAMP, NULLABLE | Waktu gempa aktif paling awal dalam rentetan | - |
 | episode_event_count | INTEGER, NULLABLE | Jumlah gempa aktif dalam rentetan | `6` |
 | episode_max_magnitude | DOUBLE PRECISION, NULLABLE | Magnitudo terbesar di antara gempa aktif | `5.6` |
+| sid_external_id | TEXT, NULLABLE | `external_id` peringatan di SIDUTama, tetap selama kejadian yang sama; kosong untuk alert yang dibuat sebelum kolom ini ada | `gempa-2026-12-15T08:51:51.000Z` |
 | createdAt / updatedAt | TIMESTAMP | Waktu dibuat dan diperbarui | - |
 
 Nilai `source` yang dihasilkan sistem: `BMKG`, `BMKG InaTEWS`, `BMKG (estimasi dari data gempa)`. Kolom rentetan terisi untuk alert yang levelnya berasal dari gempa. Alert estimasi tsunami hanya mengisi `event_time`, dan alert status tsunami resmi mengosongkan seluruh kolom rentetan. Alert dapat diperbarui scheduler selama rentetan berlangsung. Aturan level berada di `Rules_Alerts.md`.

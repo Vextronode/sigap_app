@@ -174,6 +174,29 @@ export const SIMULATION_TRIGGER = "MANUAL_SIMULATION";
 export const SIMULATION_COOLDOWN_MS = 60_000;
 let lastSimulationStartedAt: number | null = null;
 
+type StoredSubscription = { endpoint: string; p256dh: string; auth: string };
+
+/**
+ * Salinan daftar subscriber dari pembacaan database terakhir yang berhasil; null bila
+ * belum pernah terbaca. Dipakai saat database gagal agar push tetap terkirim (Rules_Alerts 7.2).
+ */
+let subscriptionCache: StoredSubscription[] | null = null;
+
+/** Baca daftar subscriber dari database; bila gagal, pakai salinan terakhir. */
+const loadSubscriptions = async (): Promise<StoredSubscription[]> => {
+  try {
+    subscriptionCache = await prisma.pushSubscription.findMany();
+    return subscriptionCache;
+  } catch (error) {
+    if (subscriptionCache === null) throw error;
+    console.warn(
+      `[NotificationService] Gagal membaca subscriber dari database; memakai salinan terakhir (${subscriptionCache.length} subscriber):`,
+      error instanceof Error ? error.message : error
+    );
+    return subscriptionCache;
+  }
+};
+
 export type SimulationOutcome =
   | { status: "disabled" }
   | { status: "cooldown"; retryAfterSeconds: number }
@@ -315,6 +338,22 @@ export class NotificationService {
     lastSent = undefined;
   }
 
+  /** Isi salinan daftar subscriber saat backend mulai; kegagalan hanya dicatat. */
+  static async preloadSubscriptions(): Promise<void> {
+    try {
+      await loadSubscriptions();
+    } catch (error) {
+      console.warn(
+        "[NotificationService] Daftar subscriber belum terbaca saat mulai:",
+        error instanceof Error ? error.message : error
+      );
+    }
+  }
+
+  static resetSubscriptionCache(): void {
+    subscriptionCache = null;
+  }
+
   /**
    * Notifikasi untuk alert yang berlaku saat ini (alert yang sama dengan dashboard).
    * null bila data peringatan tidak tersedia.
@@ -415,7 +454,7 @@ export class NotificationService {
     { updatesLastSent = true }: { updatesLastSent?: boolean } = {}
   ): Promise<DispatchResult> {
     const { payload } = notification;
-    const subscriptions = await prisma.pushSubscription.findMany();
+    const subscriptions = await loadSubscriptions();
 
     const body = JSON.stringify(payload);
     const results = await settleWithConcurrency(subscriptions, DISPATCH_CONCURRENCY, (sub) =>
@@ -456,9 +495,15 @@ export class NotificationService {
       .map((sub) => sub.endpoint);
 
     if (expiredEndpoints.length > 0) {
-      await prisma.pushSubscription.deleteMany({
-        where: { endpoint: { in: expiredEndpoints } },
-      });
+      const expired = new Set(expiredEndpoints);
+      subscriptionCache = subscriptionCache?.filter((sub) => !expired.has(sub.endpoint)) ?? null;
+      try {
+        await prisma.pushSubscription.deleteMany({
+          where: { endpoint: { in: expiredEndpoints } },
+        });
+      } catch (deleteErr) {
+        console.error("[NotificationService] Gagal menghapus subscription kedaluwarsa:", deleteErr);
+      }
     }
 
     const sentCount = results.filter((r) => r.status === "fulfilled").length;

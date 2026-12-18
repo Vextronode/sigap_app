@@ -52,29 +52,3 @@ run-scheduler:
         $ref: './shared.yaml#/Conflict'
       '500':
         $ref: './shared.yaml#/InternalError'
-  get:
-    tags: [System]
-    summary: Menjalankan satu siklus evaluasi alert
-    description: >
-      Dilindungi CRON_SECRET melalui header Authorization Bearer atau x-cron-secret.
-      Membalas 409 bila siklus lain masih berjalan.
-    security:
-      - cronSecret: []
-    responses:
-      '200':
-        description: Siklus selesai
-        content:
-          application/json:
-            schema:
-              allOf:
-                - $ref: '../schemas/shared.yaml#/SuccessEnvelope'
-                - type: object
-                  properties:
-                    data:
-                      $ref: '../schemas/system.yaml#/SchedulerResult'
-      '401':
-        $ref: './shared.yaml#/Unauthorized'
-      '409':
-        $ref: './shared.yaml#/Conflict'
-      '500':
-        $ref: './shared.yaml#/InternalError'

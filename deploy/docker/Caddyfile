@@ -44,6 +44,10 @@
 			Referrer-Policy strict-origin-when-cross-origin
 			Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=()"
 			X-DNS-Prefetch-Control on
+			# CSP mode Report-Only (ADR-064): pelanggaran hanya dilaporkan di console browser.
+			# Hash sha256 milik script peringatan browser lama di apps/frontend/index.html
+			# (ADR-057); hitung ulang bila isi script itu berubah.
+			Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'sha256-Vlg3lEXRrUW3pfY0zuwz3b/t8r3S0+cWsajQsgGWSpU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://data.bmkg.go.id https://ibasemaps-api.arcgis.com; font-src 'self' data:; connect-src 'self' https://data.bmkg.go.id https://ibasemaps-api.arcgis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		}
 
 		# Hanya file ber-hash Vite (/assets/<nama>-<hash8>.js|css) yang immutable.
