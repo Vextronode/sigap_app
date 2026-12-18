@@ -135,7 +135,11 @@ Revisi magnitudo atau penambahan wilayah `Dirasakan` oleh BMKG pada kejadian yan
 
 ## 7.2 Database Gagal
 
-Bila alert gagal disimpan, notifikasinya tetap dikirim dan alert tersebut disimpan di memori proses backend. Selama lebih baru dari rekaman terakhir di database, alert di memori menjadi pembanding aturan bagian 7 dan 7.1, sehingga notifikasi tidak terkirim ulang setiap siklus. Pada siklus berikutnya alert disimpan ulang tanpa notifikasi, lalu dihapus dari memori setelah berhasil tersimpan. Memori ini hilang saat backend dimulai ulang.
+Bila alert gagal disimpan, notifikasinya tetap dikirim dan alert tersebut disimpan di memori proses backend. Selama lebih baru dari rekaman terakhir di database, alert di memori menjadi pembanding aturan bagian 7 dan 7.1, sehingga notifikasi tidak terkirim ulang setiap siklus. Pada siklus berikutnya alert disimpan ulang tanpa notifikasi, lalu dihapus dari memori setelah berhasil tersimpan.
+
+Rekaman terakhir yang berhasil dibaca, disimpan, atau diperpanjang juga disalin di memori. Bila database gagal dibaca, salinan ini menjadi pembanding aturan bagian 7 dan 7.1, sehingga alert yang sudah berlaku tidak dianggap baru dan tidak mengirim notifikasi maupun peringatan SID ulang. Alert baru dan kenaikan level tetap mengirim notifikasi. Siklus dengan level selain `GREEN` yang gagal membaca database dan tidak berhasil menyimpan alert dicatat gagal.
+
+Kedua memori ini hilang saat backend dimulai ulang. Bila backend dimulai ulang saat database gagal dan alert masih berlaku, alert tersebut dianggap baru: peringatan SID dapat terkirim ulang dengan `external_id` baru.
 
 Daftar subscriber notifikasi dibaca dari database setiap kali notifikasi dikirim, dan salinannya disimpan di memori proses backend. Salinan pertama dibaca saat backend dimulai. Bila database gagal dibaca, notifikasi dikirim ke salinan terakhir. Bila backend dimulai saat database gagal dan belum pernah berhasil membaca daftar subscriber, notifikasi tidak terkirim.
 
@@ -146,9 +150,9 @@ Alert yang berlaku adalah rekaman terbaru pada tabel `alerts`, yang ditampilkan 
 | Kondisi | Hasil |
 |---|---|
 | Rekaman bersumber `BMKG InaTEWS` dan `BMKG_TSUNAMI_STATUS` sama dengan levelnya (alert aktif) | Ditampilkan apa adanya, tanpa batas umur |
-| Rekaman bersumber `BMKG InaTEWS` dan `BMKG_TSUNAMI_STATUS` berubah atau kosong, serta data BMKG terbaca | Ditampilkan sebagai `GREEN` |
+| Rekaman bersumber `BMKG InaTEWS` dan `BMKG_TSUNAMI_STATUS` berubah atau kosong, serta data BMKG terbaca | Dihitung langsung dari data BMKG terkini; `GREEN` bila tidak ada ancaman lain yang berlaku |
 | Rekaman lain dengan level selain `GREEN`, paling lama 24 jam sejak waktu kejadian gempa (atau sejak disimpan bila waktu kejadian kosong) (alert aktif) | Ditampilkan apa adanya, beserta batas masa aktifnya |
-| Rekaman lain yang melewati batas tersebut, serta data BMKG terbaca | Ditampilkan sebagai `GREEN` |
+| Rekaman lain yang melewati batas tersebut, serta data BMKG terbaca | Dihitung langsung dari data BMKG terkini; `GREEN` bila tidak ada ancaman lain yang berlaku |
 | Scheduler terlambat, gagal, atau tidak aktif, dan tidak sedang menjalankan siklus | Dihitung langsung dari data BMKG terkini; bila BMKG juga gagal, memakai ketentuan lain pada tabel ini |
 | Tidak ada rekaman atau database gagal dibaca | Dihitung langsung dari data BMKG terkini |
 | Tidak ada alert aktif dan data BMKG gagal diambil | `UNKNOWN` |
