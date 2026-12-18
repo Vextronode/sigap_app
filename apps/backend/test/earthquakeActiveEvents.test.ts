@@ -86,9 +86,9 @@ beforeEach(() => {
   state.upserts = [];
   state.records = [record(hoursAgo(20), "III Pangandaran")];
   state.feeds = {
-    "autogempa.json": { Infogempa: { gempa: item(hoursAgo(30), { Potensi: "Tidak berpotensi tsunami" }) } },
-    "gempaterkini.json": { Infogempa: { gempa: [item(live, { Potensi: "Tidak berpotensi tsunami" })] } },
-    "gempadirasakan.json": {
+    "/publik/gempa": { Infogempa: { gempa: item(hoursAgo(30), { Potensi: "Tidak berpotensi tsunami" }) } },
+    "/publik/gempa/m5": { Infogempa: { gempa: [item(live, { Potensi: "Tidak berpotensi tsunami" })] } },
+    "/publik/gempa/dirasakan": {
       Infogempa: {
         gempa: [
           item(live, { Dirasakan: "III Pangandaran" }),

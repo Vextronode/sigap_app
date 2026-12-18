@@ -50,7 +50,7 @@ Port yang hanya diakses reverse proxy di server dan tidak diekspos ke publik:
 
 Ketentuan:
 - Port host diatur lewat `SIGAP_HTTP_BIND` dan `SIGAP_HTTP_PORT` di `deploy/compose.env` (default `8200`). Port harus unik per sistem di server bersama: **hindari 8000, 8080 (CibendaMart) dan 8100 (SID)**.
-- Backend butuh akses keluar (HTTPS) ke `api.bmkg.go.id`, `data.bmkg.go.id`, `api.open-meteo.com`, dan layanan push browser (mis. `fcm.googleapis.com`, `updates.push.services.mozilla.com`).
+- Backend butuh akses keluar (HTTPS) ke `api.bmkg.go.id`, `www.bmkg.go.id`, `api.open-meteo.com`, dan layanan push browser (mis. `fcm.googleapis.com`, `updates.push.services.mozilla.com`).
 - Backend hanya boleh berjalan **1 replika**: scheduler, rate limiter, dan cache masih in-memory.
 
 ---

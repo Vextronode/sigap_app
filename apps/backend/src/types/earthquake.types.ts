@@ -1,5 +1,5 @@
 /**
- * Type untuk data gempa BMKG (https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json)
+ * Type untuk data gempa BMKG (https://www.bmkg.go.id/publik/gempa)
  * dan bentuk hasil parsing sesuai API_SPEC.md §8.3.
  */
 

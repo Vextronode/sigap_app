@@ -25,12 +25,10 @@ import type {
 } from "../types/earthquake.types.js";
 import type { EarthquakeRecord } from "../../generated/prisma/client.js";
 
-const BMKG_AUTOGEMPA_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json";
-const BMKG_GEMPA_TERKINI_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/gempaterkini.json";
-const BMKG_GEMPA_DIRASAKAN_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json";
+// Sejak Desember 2026 data.bmkg.go.id/DataMKG/TEWS/*.json dialihkan BMKG (301) ke alamat ini.
+const BMKG_AUTOGEMPA_URL = "https://www.bmkg.go.id/publik/gempa";
+const BMKG_GEMPA_TERKINI_URL = "https://www.bmkg.go.id/publik/gempa/m5";
+const BMKG_GEMPA_DIRASAKAN_URL = "https://www.bmkg.go.id/publik/gempa/dirasakan";
 const SHAKEMAP_BASE_URL = "https://data.bmkg.go.id/DataMKG/TEWS/";
 
 const EARTHQUAKE_CACHE_TTL_MS = Number(

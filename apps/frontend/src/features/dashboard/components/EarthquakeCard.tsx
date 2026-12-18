@@ -168,11 +168,17 @@ const ShakemapImage = ({ url, alt }: ShakemapImageProps) => {
       {status === "error" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
           <Map className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-          <p className="text-xs font-medium text-muted-foreground">
-            Gambar Titik Lokasi Guncangan
-            <br />
-            Belum Tersedia Oleh BMKG
-          </p>
+          {/* Gambar BMKG ditolak dimuat dari situs lain; arahkan warga ke situs BMKG */}
+          <a
+            href="https://www.bmkg.go.id/gempabumi/gempabumi-realtime"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-bold hover:underline"
+            style={{ color: "var(--primary)" }}
+          >
+            <span>Lihat peta guncangan di situs BMKG</span>
+            <ExternalLink size={13} className="shrink-0" aria-hidden="true" />
+          </a>
         </div>
       )}
     </>

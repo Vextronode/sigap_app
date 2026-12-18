@@ -50,9 +50,9 @@ test("estimasi WASPADA hanya dari gempa berpotensi tsunami yang relevan untuk de
     Coordinates: "-7.90,108.40",
     Wilayah: "35 km BaratDaya PANGANDARAN-JABAR",
   });
-  feeds["autogempa.json"] = { Infogempa: { gempa: bitung } };
-  feeds["gempaterkini.json"] = { Infogempa: { gempa: [bitung, pangandaran] } };
-  feeds["gempadirasakan.json"] = { Infogempa: { gempa: [] } };
+  feeds["/publik/gempa"] = { Infogempa: { gempa: bitung } };
+  feeds["/publik/gempa/m5"] = { Infogempa: { gempa: [bitung, pangandaran] } };
+  feeds["/publik/gempa/dirasakan"] = { Infogempa: { gempa: [] } };
 
   const status = await BmkgService.getTsunamiStatus();
 
