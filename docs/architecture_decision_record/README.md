@@ -21,7 +21,7 @@ ADR dikelompokkan per domain dalam satu file. Nomor ADR sekuensial lintas file d
 | File | Domain | Rentang ADR |
 |---|---|---|
 | `ADR_data_architecture.md` | Arsitektur Data dan Skema | ADR-001, 002, 003, 004, 030 |
-| `ADR_security_access_control.md` | Keamanan dan Kontrol Akses | ADR-005, 006, 007, 008, 009, 010, 026, 039, 048, 050 |
+| `ADR_security_access_control.md` | Keamanan dan Kontrol Akses | ADR-005, 006, 007, 008, 009, 010, 026, 039, 048, 050, 064 |
 | `ADR_iot_siren_architecture.md` | Arsitektur IoT dan Sirine | ADR-011, 012, 013, 014, 015, 029, 052, 054 |
 | `ADR_api_design.md` | Desain API | ADR-016, 017, 018, 019, 020, 021, 027, 028 |
 | `ADR_sigap_sid_integration.md` | Integrasi SIGAP dan SID | ADR-022, 023, 024, 025, 049, 058, 060 |
@@ -96,6 +96,7 @@ Integrasi SID mengikuti kontrak integrasi SIDUTama v1 yang disepakati Tim SIDUTa
 | ADR-061 | Estimasi Tsunami Aktif dengan Teks Potensi BMKG yang Terverifikasi | Berlaku | - |
 | ADR-062 | Kata Kunci Dirasakan Parigi Dibatasi Radius Relevansi | Berlaku | - |
 | ADR-063 | Status Tsunami Diperbarui Setiap 60 Detik dengan Cache Backend | Berlaku | - |
+| ADR-064 | Content-Security-Policy SPA Dimulai dengan Mode Report-Only | Berlaku | - |
 
 ## 5. Menambah ADR Baru
 
