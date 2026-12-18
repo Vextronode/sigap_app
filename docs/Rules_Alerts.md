@@ -58,6 +58,8 @@ Kartu gempa Pangandaran menampilkan gempa relevan terbaru yang berumur paling la
 | Variabel kosong dan data gempa BMKG gagal diambil | `UNKNOWN` | `SIGAP` |
 | Variabel kosong selain kondisi di atas | `NORMAL` | `BMKG` |
 
+Endpoint status tsunami publik menyimpan hasil dalam cache memori selama 60 detik. Scheduler dan alert yang berlaku membaca status tsunami tanpa cache tersebut.
+
 Estimasi otomatis dibatasi sampai `WASPADA`. Status `SIAGA` dan `AWAS` hanya berasal dari `BMKG_TSUNAMI_STATUS`. Status `UNKNOWN` tidak memengaruhi level.
 
 Waktu pembaruan status tsunami mengikuti data sumbernya: saat backend membaca `BMKG_TSUNAMI_STATUS` untuk status resmi, waktu gempa asal untuk estimasi, dan waktu data gempa BMKG terakhir berhasil diambil untuk `NORMAL` dan `UNKNOWN`.
