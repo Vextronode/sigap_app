@@ -248,13 +248,19 @@ export class AlertService {
         if (!isActive && !(await EarthquakeService.isLiveDataAvailable())) {
           alertResult = buildUnavailableAlert("data-unavailable");
         } else if (isExpired) {
-          alertResult = {
-            ...mapped,
-            ...WITHOUT_SEQUENCE,
-            level: AlertLevel.GREEN,
-            source: "BMKG",
-            description: "Tidak terdapat peringatan resmi BMKG.",
-          };
+          // Ancaman lain bisa masih berlaku saat rekaman terakhir berakhir, sebelum
+          // scheduler mencatatnya; GREEN hanya bila data BMKG terkini juga aman.
+          const live = await this.evaluateLive();
+          alertResult =
+            live.level !== AlertLevel.GREEN
+              ? live
+              : {
+                  ...mapped,
+                  ...WITHOUT_SEQUENCE,
+                  level: AlertLevel.GREEN,
+                  source: "BMKG",
+                  description: "Tidak terdapat peringatan resmi BMKG.",
+                };
         } else {
           alertResult = mapped;
         }

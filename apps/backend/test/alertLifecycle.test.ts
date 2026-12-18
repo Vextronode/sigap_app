@@ -1247,3 +1247,45 @@ test("database mati saat alert berlaku: level turun tanpa push dan memakai exter
     assert.equal(puts[1].body?.level, "waspada");
   });
 });
+
+test("rekaman terakhir berakhir: level dihitung ulang dari data BMKG, bukan langsung GREEN", async (t) => {
+  const endedQuake = record({
+    level: "ORANGE",
+    eventTime: hoursAgo(24.1),
+    episodeStartedAt: hoursAgo(24.1),
+    createdAt: hoursAgo(24.1),
+  });
+
+  await t.test("SIAGA berakhir, gempa WASPADA masih aktif", async () => {
+    const unfelt = quake(20, null, "", 4.0);
+    await arrange({ latest: endedQuake, quakes: [unfelt] });
+    const current = await AlertService.getCurrentAlert();
+    assert.equal(current?.level, "YELLOW");
+    assert.equal(
+      current?.activeUntil?.getTime(),
+      new Date(unfelt.updatedAt).getTime() + 24 * 3_600_000
+    );
+  });
+
+  await t.test("status AWAS diganti SIAGA, scheduler belum berjalan", async () => {
+    process.env.BMKG_TSUNAMI_STATUS = "SIAGA";
+    await arrange({ latest: record({ level: "RED", source: OFFICIAL }) });
+    assert.equal(await currentLevel(), "ORANGE");
+    delete process.env.BMKG_TSUNAMI_STATUS;
+  });
+
+  await t.test("tanpa ancaman lain tetap GREEN", async () => {
+    await arrange({ latest: endedQuake });
+    assert.equal(await currentLevel(), "GREEN");
+  });
+
+  await t.test("BMKG tidak terbaca tetap UNKNOWN", async () => {
+    await arrange({ latest: endedQuake, bmkgUp: false });
+    assert.equal(await currentLevel(), "UNKNOWN");
+  });
+
+  await t.test("evaluasi gagal menjadi UNKNOWN, bukan GREEN", async () => {
+    await arrange({ latest: endedQuake, quakeThrows: true });
+    assert.equal(await currentLevel(), "UNKNOWN");
+  });
+});
