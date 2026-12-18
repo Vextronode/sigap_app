@@ -126,7 +126,7 @@ mock.module(src("config/webPush.ts"), {
 const { AlertService } = await import("../src/services/alert.service.js");
 const { BmkgService } = await import("../src/services/bmkg.service.js");
 const { NotificationService } = await import("../src/services/notification.service.js");
-const { runAlertCheck, resetUnsavedAlert, resetSidActiveRestored, CycleInProgressError } = await import(
+const { runAlertCheck, resetAlertMemory, resetSidActiveRestored, CycleInProgressError } = await import(
   "../src/scheduler/alert.scheduler.js"
 );
 const { AlertController } = await import("../src/controllers/alert.controller.js");
@@ -182,7 +182,7 @@ const arrange = async (next: Partial<State>, { keepMemory = false } = {}) => {
   await AlertService.saveAlert("YELLOW" as never, "reset-cache");
   schedulerStatus.resetSchedulerStatus();
   if (!keepMemory) {
-    resetUnsavedAlert();
+    resetAlertMemory();
     NotificationService.resetLastSent();
     NotificationService.resetSubscriptionCache();
   }
@@ -1060,7 +1060,7 @@ const putCalls = (calls: SidCall[]) => calls.filter((call) => call.method === "P
 const restartBackend = () => {
   SidIntegrationService.clearQueueForTest();
   resetSidActiveRestored();
-  resetUnsavedAlert();
+  resetAlertMemory();
 };
 
 test("integrasi SID: status tsunami resmi dari jalur simpan asli diakhiri setelah backend dimulai ulang", async () => {
@@ -1146,5 +1146,104 @@ test("integrasi SID: alert yang disimpan ulang setelah database pulih memakai ex
     await nextCycle([], { recent: [state.latest!] });
     await flushSid();
     assert.deepEqual(endCalls(calls).map((call) => call.url), [`${puts[0].url}/end`]);
+  });
+});
+
+test("database mati saat status tsunami resmi sudah berlaku: tanpa push dan peringatan SID ulang", async () => {
+  await withSid(200, async (calls) => {
+    process.env.BMKG_TSUNAMI_STATUS = "SIAGA";
+    await arrange({ subscribers: 1 });
+    assert.equal((await runAlertCheck()).saved, true);
+    await flushSid();
+    assert.equal(state.sent.length, 1);
+    assert.equal(putCalls(calls).length, 1);
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const result = await nextCycle([], { dbDown: true, sent: state.sent });
+      assert.equal(result.level, "ORANGE");
+      assert.equal(result.ok, false, "siklus tanpa database harus tercatat gagal");
+      await flushSid();
+    }
+    assert.equal(state.sent.length, 1);
+    assert.equal(putCalls(calls).length, 1);
+
+    const recovered = await nextCycle([], { sent: state.sent });
+    await flushSid();
+    assert.equal(recovered.ok, true);
+    assert.equal(recovered.saved, false);
+    assert.equal(state.sent.length, 1);
+    assert.equal(putCalls(calls).length, 1);
+  });
+});
+
+test("database mati saat alert gempa sudah berlaku: susulan hanya memperbarui peringatan SID yang sama, sekali", async () => {
+  await withSid(200, async (calls) => {
+    const main = quake(3, null, FELT, 5.6);
+    const aftershock = quake(1, null, FELT, 4.0);
+
+    await arrange({ quakes: [main], subscribers: 1 });
+    await runAlertCheck();
+    await flushSid();
+
+    assert.equal((await nextCycle([main], { dbDown: true, sent: state.sent })).ok, false);
+    await flushSid();
+    assert.equal(putCalls(calls).length, 1);
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const result = await nextCycle([main, aftershock], { dbDown: true, sent: state.sent });
+      assert.equal(result.ok, false);
+      await flushSid();
+    }
+    assert.equal(state.sent.length, 1);
+    assert.equal(putCalls(calls).length, 2);
+
+    // Database pulih: perpanjangan yang gagal ditulis disusulkan, tanpa push.
+    const recovered = await nextCycle([main, aftershock], { sent: state.sent });
+    await flushSid();
+    assert.equal(recovered.extended, true);
+    assert.equal(recovered.ok, true);
+    assert.equal(state.latest?.episodeEventCount, 2);
+    assert.equal(state.sent.length, 1);
+    assert.equal(new Set(putCalls(calls).map((call) => call.url)).size, 1);
+  });
+});
+
+test("database mati saat alert berlaku: level naik tetap mengirim push sekali", async () => {
+  const unfelt = quake(2, null, "", 5.0);
+  const felt = quake(1, null, FELT, 4.2);
+
+  await arrange({ quakes: [unfelt], subscribers: 1 });
+  assert.equal((await runAlertCheck()).level, "YELLOW");
+  assert.equal(state.sent.length, 1);
+  // Siklus nyata berjarak 60 detik; di sini cukup agar waktu simpan kedua alert berbeda.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const up = await nextCycle([unfelt, felt], { dbDown: true, sent: state.sent });
+    assert.equal(up.level, "ORANGE");
+    assert.equal(state.sent.length, 2);
+  }
+
+  const recovered = await nextCycle([unfelt, felt], { sent: state.sent });
+  assert.equal(recovered.saved, true);
+  assert.equal(state.latest?.level, "ORANGE");
+  assert.equal(state.sent.length, 2);
+});
+
+test("database mati saat alert berlaku: level turun tanpa push dan memakai external_id SID yang sama", async () => {
+  await withSid(200, async (calls) => {
+    const unfelt = quake(1, null, "", 4.0);
+    await arrange({ quakes: [quake(3, null, FELT, 5.6), unfelt], subscribers: 1 });
+    assert.equal((await runAlertCheck()).level, "ORANGE");
+    await flushSid();
+
+    const down = await nextCycle([quake(25, null, FELT, 5.6), unfelt], { dbDown: true, sent: state.sent });
+    await flushSid();
+    assert.equal(down.level, "YELLOW");
+    assert.equal(state.sent.length, 1);
+    const puts = putCalls(calls);
+    assert.equal(puts.length, 2);
+    assert.equal(puts[1].url, puts[0].url);
+    assert.equal(puts[1].body?.level, "waspada");
   });
 });
