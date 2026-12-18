@@ -631,3 +631,29 @@ Opsi 1. Cibenda dan Pangandaran tetap dihitung berapa pun jaraknya. "Parigi" dih
 - Gempa yang sudah tersimpan di `earthquake_records` dinilai ulang saat dibaca; tidak ada perubahan data.
 - `PANGANDARAN_RADIUS_KM` dibaca dari konfigurasi aturan alert dan dipakai bersama oleh filter relevansi dan penentuan dirasakan.
 - Mengubah sebagian ADR-046.
+
+---
+
+## ADR-063: Status Tsunami Diperbarui Setiap 60 Detik dengan Cache Backend
+
+### Latar Belakang Keputusan
+ADR-059 menetapkan polling status tsunami setiap 300 detik, sedangkan alert yang berlaku setiap 60 detik. Saat status tsunami berubah, banner dapat menampilkan level baru sementara kartu status tsunami masih menampilkan status lama hingga 5 menit (TK-08). Endpoint `/tsunami/status` tidak memiliki cache backend: setiap request membaca `earthquake_records` untuk estimasi tsunami. Polling 60 detik tanpa cache menaikkan pembacaan database dari endpoint ini sebanyak lima kali, sebanding dengan jumlah warga yang membuka dashboard.
+
+### Alternatif yang Dipertimbangkan
+1. Polling status tsunami 60 detik tanpa perubahan backend.
+2. Polling 60 detik dengan cache backend 60 detik pada endpoint status tsunami publik.
+3. Satu snapshot dashboard untuk banner, status tsunami, dan gempa yang dibangun scheduler.
+
+### Keputusan yang Dipilih
+Opsi 2. Dashboard memperbarui status tsunami setiap 60 detik (`staleTime` 30 detik). Endpoint status tsunami publik menyimpan hasil `getTsunamiStatus()` dalam cache memori 60 detik. Scheduler dan evaluasi alert yang berlaku tetap membaca status tsunami tanpa cache tersebut.
+
+### Alasan Pemilihan
+- Interval yang sama dengan banner membatasi perbedaan banner dan kartu status tsunami pada umur cache dan interval polling, sama dengan banner (sekitar 2 menit).
+- Cache backend membuat pembacaan database dari endpoint ini sekitar satu kali per menit, tidak bergantung jumlah warga.
+- Scheduler tanpa cache tidak menunda penyimpanan alert dan notifikasi.
+- Opsi 3 mengubah kontrak API dan alur scheduler, sehingga dicatat sebagai pengembangan lanjutan TK-08.
+
+### Dampak Terhadap Sistem
+- Setiap dashboard warga mengirim sekitar 8 request per menit selama terbuka dan terlihat, masih di bawah 12 request per warga per menit yang menjadi dasar batas baca publik ADR-048.
+- Status tsunami pada dashboard tertinggal paling lama sekitar 2 menit dari data sumber.
+- Mengubah baris status tsunami pada tabel interval ADR-059.

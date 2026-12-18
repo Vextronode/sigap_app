@@ -24,7 +24,7 @@
 
 ## 9.3 Pembaruan Data Frontend
 
-Frontend memakai TanStack Query dengan polling, bukan koneksi real-time (ADR-059). Alert terkini diperbarui setiap `VITE_ALERT_REFETCH_INTERVAL_MS` (default 60 detik). Alert terkini dan status tsunami juga diperbarui saat tab kembali aktif, bila data sudah lebih lama dari separuh interval alert (alert) atau 2 menit (tsunami).
+Frontend memakai TanStack Query dengan polling, bukan koneksi real-time (ADR-059). Alert terkini diperbarui setiap `VITE_ALERT_REFETCH_INTERVAL_MS` (default 60 detik). Status tsunami diperbarui setiap 60 detik dan dilayani dari cache backend 60 detik (ADR-063); scheduler dan evaluasi alert membaca status tsunami tanpa cache. Alert terkini dan status tsunami juga diperbarui saat tab kembali aktif, bila data sudah lebih lama dari separuh interval alert (alert) atau 30 detik (tsunami).
 
 | Kondisi | Perilaku |
 |---|---|

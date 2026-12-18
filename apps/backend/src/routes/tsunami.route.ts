@@ -14,14 +14,14 @@ type TsunamiStatusResponse = {
 };
 
 /**
- * `source`/`description` datang langsung dari BmkgService.getTsunamiStatus() —
+ * `source`/`description` datang dari BmkgService.getPublicTsunamiStatus() (cache 60 detik) —
  * bisa "BMKG InaTEWS" (override manual resmi) atau "BMKG (estimasi dari data
  * gempa)" (otomatis, dibatasi maksimal WASPADA). Route ini sengaja TIDAK
  * membangun ulang description-nya sendiri, supaya tidak ada dua sumber teks
  * yang bisa saling tidak sinkron.
  */
 const buildTsunamiStatus = async (): Promise<TsunamiStatusResponse> => {
-    const { status, source, description, updatedAt } = await BmkgService.getTsunamiStatus();
+    const { status, source, description, updatedAt } = await BmkgService.getPublicTsunamiStatus();
 
     // updatedAt mengikuti waktu data sumber, bukan waktu request.
     return { status, description, source, updatedAt };

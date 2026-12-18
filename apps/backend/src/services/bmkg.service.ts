@@ -31,6 +31,10 @@ const BMKG_BASE_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca";
 /** Waktu proses backend dimulai, yaitu saat BMKG_TSUNAMI_STATUS terakhir dibaca. */
 const PROCESS_STARTED_AT = new Date().toISOString();
 
+/** Cache status tsunami untuk endpoint publik, sama dengan cache alert berlaku (ADR-063). */
+const PUBLIC_TSUNAMI_CACHE_TTL_MS = 60_000;
+let cachedPublicTsunamiStatus: { data: TsunamiStatusInfo; expiresAt: number } | null = null;
+
 export class BmkgService {
   /** Fetch mentah dari BMKG, dengan retry (lihat httpRetryWrapper.ts untuk SIG-122) */
   private static fetchRaw(adm4Code: string): Promise<BmkgApiResponse> {
@@ -85,6 +89,21 @@ export class BmkgService {
    *   dipakai sebagai dasar SIAGA/AWAS secara otomatis. Overclaim di level
    *   tertinggi jauh lebih berbahaya daripada under-claim di level menengah.
    */
+  /**
+   * Status tsunami untuk endpoint publik, di-cache 60 detik agar polling dashboard
+   * tidak membaca database per request. Scheduler dan evaluasi alert memakai
+   * getTsunamiStatus() tanpa cache (ADR-063).
+   */
+  static async getPublicTsunamiStatus(): Promise<TsunamiStatusInfo> {
+    const nowMs = Date.now();
+    if (cachedPublicTsunamiStatus && cachedPublicTsunamiStatus.expiresAt > nowMs) {
+      return cachedPublicTsunamiStatus.data;
+    }
+    const data = await this.getTsunamiStatus();
+    cachedPublicTsunamiStatus = { data, expiresAt: nowMs + PUBLIC_TSUNAMI_CACHE_TTL_MS };
+    return data;
+  }
+
   static async getTsunamiStatus(): Promise<TsunamiStatusInfo> {
     const configured = process.env.BMKG_TSUNAMI_STATUS?.toUpperCase();
 
