@@ -77,9 +77,9 @@ const record = (date: Date, extra: Partial<StoredRecord> = {}): StoredRecord => 
 });
 
 const feeds = (auto: object, terkini: object[], dirasakan: object[]) => ({
-  "autogempa.json": { Infogempa: { gempa: auto } },
-  "gempaterkini.json": { Infogempa: { gempa: terkini } },
-  "gempadirasakan.json": { Infogempa: { gempa: dirasakan } },
+  "/publik/gempa": { Infogempa: { gempa: auto } },
+  "/publik/gempa/m5": { Infogempa: { gempa: terkini } },
+  "/publik/gempa/dirasakan": { Infogempa: { gempa: dirasakan } },
 });
 
 beforeEach(() => {
@@ -150,7 +150,7 @@ test("peta: titik diurutkan dari kejadian terbaru", async () => {
 
 test("peta: satu feed BMKG gagal tidak menghilangkan titik dari feed lain", async () => {
   state.feeds = feeds(item(hoursAgo(1)), [item(hoursAgo(2))], [item(hoursAgo(3))]);
-  state.failing = ["gempadirasakan.json"];
+  state.failing = ["/publik/gempa/dirasakan"];
 
   const points = await EarthquakeService.getMapPoints();
   assert.equal(points.length, 2);
