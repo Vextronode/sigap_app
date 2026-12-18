@@ -168,11 +168,17 @@ const ShakemapImage = ({ url, alt }: ShakemapImageProps) => {
       {status === "error" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
           <Map className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-          <p className="text-xs font-medium text-muted-foreground">
-            Gambar Titik Lokasi Guncangan
-            <br />
-            Belum Tersedia Oleh BMKG
-          </p>
+          {/* Gambar BMKG ditolak dimuat dari situs lain; arahkan warga ke situs BMKG */}
+          <a
+            href="https://www.bmkg.go.id/gempabumi/gempabumi-realtime"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-bold hover:underline"
+            style={{ color: "var(--primary)" }}
+          >
+            <span>Lihat peta guncangan di situs BMKG</span>
+            <ExternalLink size={13} className="shrink-0" aria-hidden="true" />
+          </a>
         </div>
       )}
     </>
@@ -382,24 +388,9 @@ export const EarthquakeCard = ({
               </span>
             )}
           </div>
-
-          {tsunamiBadge && (
-            <Badge
-              tone={tsunamiBadge.tone}
-              className={cn(
-                "mt-3 w-fit border px-3 py-1 text-[10px] font-semibold tracking-[0.18em]",
-                config.badgeClassName,
-                isDanger
-                  ? "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
-                  : ""
-              )}
-            >
-              {tsunamiBadge.text}
-            </Badge>
-          )}
         </div>
 
-        <div className="flex flex-1 flex-col px-5 py-5">
+        <div className="flex flex-1 flex-col px-5 pt-5">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[color:var(--text-muted)]">
@@ -447,37 +438,53 @@ export const EarthquakeCard = ({
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-4 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-            <div>
-              <div className="text-[color:var(--text-muted)]">Sumber Data</div>
-              {showSourceLink ? (
-                <a
-                  href="https://www.bmkg.go.id/gempabumi/gempabumi-realtime"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--primary)] hover:underline transition-colors"
-                  style={{ color: "var(--primary)" }}
-                  title="Buka Data Gempa Real-time di Situs Resmi BMKG"
-                >
-                  <span style={{ color: "var(--primary)" }}>BMKG Real-time</span>
-                  <ExternalLink size={13} className="shrink-0" style={{ color: "var(--primary)" }} aria-hidden="true" />
-                </a>
-              ) : (
-                <div className="mt-1 text-sm font-semibold uppercase tracking-normal text-foreground">
-                  BMKG
-                </div>
+          {tsunamiBadge && (
+            <Badge
+              tone={tsunamiBadge.tone}
+              className={cn(
+                "mt-5 w-fit border px-3 py-1 text-[10px] font-semibold tracking-[0.18em]",
+                config.badgeClassName,
+                isDanger
+                  ? "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
+                  : ""
               )}
-            </div>
-            <div className="text-right">
-              <div className="text-[color:var(--text-muted)]">Terjadi</div>
-              <div className="mt-1 text-right leading-4 normal-case">
-                <p className="text-xs font-semibold leading-tight text-foreground">
-                  {formattedDate.time}
-                </p>
-                <p className="text-xs font-semibold leading-tight text-foreground">
-                  {formattedDate.date}
-                </p>
+            >
+              {tsunamiBadge.text}
+            </Badge>
+          )}
+        </div>
+
+        {/* Sumber data dan waktu kejadian menempel di dasar kartu */}
+        <div className="grid grid-cols-2 gap-4 px-5 pt-6 pb-5 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          <div>
+            <div className="text-[color:var(--text-muted)]">Sumber Data</div>
+            {showSourceLink ? (
+              <a
+                href="https://www.bmkg.go.id/gempabumi/gempabumi-realtime"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--primary)] hover:underline transition-colors"
+                style={{ color: "var(--primary)" }}
+                title="Buka Data Gempa Real-time di Situs Resmi BMKG"
+              >
+                <span style={{ color: "var(--primary)" }}>BMKG Real-time</span>
+                <ExternalLink size={13} className="shrink-0" style={{ color: "var(--primary)" }} aria-hidden="true" />
+              </a>
+            ) : (
+              <div className="mt-1 text-sm font-semibold uppercase tracking-normal text-foreground">
+                BMKG
               </div>
+            )}
+          </div>
+          <div className="text-right">
+            <div className="text-[color:var(--text-muted)]">Terjadi</div>
+            <div className="mt-1 text-right leading-4 normal-case tracking-normal">
+              <p className="text-xs font-semibold leading-tight text-foreground">
+                {formattedDate.time}
+              </p>
+              <p className="text-xs font-semibold leading-tight text-foreground">
+                {formattedDate.date}
+              </p>
             </div>
           </div>
         </div>

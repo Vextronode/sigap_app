@@ -7,8 +7,8 @@ import {
 import type { Device } from "../../generated/prisma/client.js";
 
 export type DeviceOverviewResult = {
-    status: "ONLINE" | "OFFLINE";
-    tone: "safe" | "danger";
+    status: "ONLINE" | "OFFLINE" | "UNAVAILABLE";
+    tone: "safe" | "danger" | "neutral";
     label: string;
     description: string;
     totalDevices: number;
@@ -25,6 +25,17 @@ const DEVICE_LIST_CACHE_TTL_MS = 30_000;
  * ke database; laporan di antaranya hanya memperbarui memori (ADR-052).
  */
 const lastReports = new Map<string, { device: Device; persistedAt: number }>();
+
+/** Ringkasan saat daftar perangkat belum pernah terbaca dan database gagal. */
+const UNAVAILABLE_STATUS: DeviceOverviewResult = {
+    status: "UNAVAILABLE",
+    tone: "neutral",
+    label: "Koneksi Alat Tidak Tersedia",
+    description: "Data perangkat belum dapat dibaca",
+    totalDevices: 0,
+    activeDevices: 0,
+    lastSeen: null,
+};
 
 const NOT_REGISTERED_MESSAGE = "Perangkat belum terdaftar. Lakukan registrasi terlebih dahulu.";
 
@@ -77,7 +88,14 @@ export class DeviceService {
         const existingDevice = report?.device ?? (await DeviceRepository.findByDeviceCode(deviceCode));
         if (!existingDevice) throw new NotFoundError(NOT_REGISTERED_MESSAGE);
 
-        const device = await DeviceRepository.markSeen(deviceCode, now);
+        let device: Device;
+        try {
+            device = await DeviceRepository.markSeen(deviceCode, now);
+        } catch (error) {
+            // Waktu lapor tetap tercatat di memori; penulisan dicoba lagi pada laporan berikutnya.
+            if (report) report.device = { ...report.device, status: "ONLINE", lastSeen: now };
+            throw error;
+        }
         lastReports.set(deviceCode, { device, persistedAt: now.getTime() });
         return device;
     }
@@ -103,10 +121,20 @@ export class DeviceService {
     static async getSystemStatus(): Promise<DeviceOverviewResult> {
         const nowMs = Date.now();
         if (!cachedDevices || cachedDevices.expiresAt <= nowMs) {
-            cachedDevices = {
-                data: await DeviceRepository.findAll(),
-                expiresAt: nowMs + DEVICE_LIST_CACHE_TTL_MS,
-            };
+            try {
+                cachedDevices = {
+                    data: await DeviceRepository.findAll(),
+                    expiresAt: nowMs + DEVICE_LIST_CACHE_TTL_MS,
+                };
+            } catch (error) {
+                // Database gagal: pakai daftar terakhir dan coba lagi setelah masa cache.
+                console.warn(
+                    "[DeviceService] Gagal membaca daftar perangkat:",
+                    error instanceof Error ? error.message : error
+                );
+                if (!cachedDevices) return UNAVAILABLE_STATUS;
+                cachedDevices.expiresAt = nowMs + DEVICE_LIST_CACHE_TTL_MS;
+            }
         }
         const devices = cachedDevices.data;
 
@@ -131,5 +159,9 @@ export class DeviceService {
             activeDevices: activeCount,
             lastSeen: latestSeen ? latestSeen.toISOString() : null,
         };
+    }
+
+    static resetDeviceCache(): void {
+        cachedDevices = null;
     }
 }

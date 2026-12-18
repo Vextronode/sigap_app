@@ -1,6 +1,6 @@
 import { RefreshCw } from "lucide-react";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
-import { formatTime } from "../../utils/date";
+import { formatWibMoment } from "../../utils/date";
 import { cn } from "../../utils/cn";
 
 type StaleDataNoticeProps = {
@@ -11,15 +11,17 @@ type StaleDataNoticeProps = {
 };
 
 /**
- * TK-07: penanda data yang gagal diperbarui. Saat offline tidak ditampilkan karena
- * OfflineNotice sudah memberi tahu kondisi yang sama untuk seluruh halaman.
+ * TK-07: penanda data yang gagal diperbarui atau disajikan dari cache service worker.
+ * Saat offline tidak ditampilkan karena OfflineNotice sudah memberi tahu kondisi yang
+ * sama untuk seluruh halaman.
  */
 export const StaleDataNotice = ({ since, compact = false, className }: StaleDataNoticeProps) => {
   const isOnline = useOnlineStatus();
 
   if (!since || !isOnline) return null;
 
-  const time = formatTime(new Date(since).toISOString());
+  // Tanggal ikut ditampilkan bila data bukan dari hari ini, mis. cache yang sudah lama.
+  const time = formatWibMoment(new Date(since).toISOString());
 
   return (
     <div
@@ -32,8 +34,8 @@ export const StaleDataNotice = ({ since, compact = false, className }: StaleData
       <RefreshCw size={14} className="shrink-0" aria-hidden="true" />
       <span>
         {compact
-          ? `Belum diperbarui · ${time} WIB`
-          : `Data belum diperbarui · terakhir ${time} WIB`}
+          ? `Belum diperbarui · ${time}`
+          : `Data belum diperbarui · terakhir ${time}`}
       </span>
     </div>
   );

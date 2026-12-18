@@ -338,6 +338,19 @@ export class SidIntegrationService {
   }
 
   /**
+   * Mencatat ulang externalId yang mungkin masih aktif di SID (setelah backend
+   * dimulai ulang), agar ikut diakhiri pada kondisi aman berikutnya.
+   */
+  public static restoreActiveExternalIds(externalIds: string[]): void {
+    if (!this.isConfigured()) {
+      return;
+    }
+    for (const externalId of externalIds) {
+      this.activeExternalIds.add(externalId);
+    }
+  }
+
+  /**
    * Mengambil daftar externalId yang tercatat aktif di SID
    */
   public static getActiveExternalIds(): string[] {
@@ -446,6 +459,10 @@ export class SidIntegrationService {
             this.recordDispatchResult(false, result.error);
             if (this.queue.get(id) === item) {
               this.queue.delete(id);
+            }
+            // /end yang gagal sementara dicoba lagi pada siklus aman berikutnya (ADR-060).
+            if (item.action === "end" && result.retryable) {
+              this.activeExternalIds.add(item.externalId);
             }
           } else {
             // Tentukan jeda percobaan berikutnya

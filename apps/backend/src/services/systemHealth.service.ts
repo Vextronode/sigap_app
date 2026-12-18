@@ -83,7 +83,7 @@ const checkWeather = async (timestamp: string): Promise<ServiceHealthItem> => {
 };
 
 const checkEarthquake = async (timestamp: string): Promise<ServiceHealthItem> => {
-  const latency = await probe("https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json", 3500);
+  const latency = await probe("https://www.bmkg.go.id/publik/gempa", 3500);
   return {
     name: "Data Gempa BMKG",
     category: "earthquake",

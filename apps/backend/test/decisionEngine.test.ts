@@ -88,3 +88,61 @@ test("Decision Engine: status tsunami tidak membawa ringkasan rentetan", () => {
   const result = evaluate({ tsunami: tsunami("AWAS"), earthquakes: [quake("III Parigi")] });
   assert.equal(result.sequence, undefined);
 });
+
+const estimateFrom = (origin: { updatedAt: string }) => ({
+  status: "WASPADA",
+  source: ESTIMATE,
+  description: "deskripsi panjang status tsunami",
+  eventTime: origin.updatedAt,
+});
+
+const official = (status: string) => ({ status, source: OFFICIAL, description: "deskripsi panjang status tsunami" });
+
+const descriptionCases: [string, () => object, string][] = [
+  ["gempa dirasakan", () => ({ earthquakes: [quake("III Parigi", 1, 5.4)] }), "Gempa M5.4 dirasakan di sekitar Desa Cibenda."],
+  [
+    "gempa tidak dirasakan",
+    () => ({ earthquakes: [quake("", 1, 5.2)] }),
+    "Gempa M5.2 terdeteksi di sekitar Desa Cibenda, belum dilaporkan dirasakan.",
+  ],
+  [
+    "estimasi tsunami dari gempa tidak dirasakan",
+    () => {
+      const origin = quake("", 1, 7.1);
+      return { tsunami: estimateFrom(origin), earthquakes: [origin] };
+    },
+    "Gempa M7.1 berpotensi tsunami (estimasi dari data BMKG).",
+  ],
+  [
+    "gempa dirasakan yang sama berpotensi tsunami",
+    () => {
+      const origin = quake("IV Pangandaran", 1, 7.1);
+      return { tsunami: estimateFrom(origin), earthquakes: [origin] };
+    },
+    "Gempa M7.1 dirasakan di sekitar Desa Cibenda dan berpotensi tsunami (estimasi dari data BMKG).",
+  ],
+  [
+    "gempa dirasakan berbeda dari gempa asal estimasi",
+    () => {
+      const origin = quake("", 3, 7.1);
+      return { tsunami: estimateFrom(origin), earthquakes: [origin, quake("III Pangandaran", 1, 5.4)] };
+    },
+    "Gempa M5.4 dirasakan di sekitar Desa Cibenda. Gempa M7.1 berpotensi tsunami (estimasi dari data BMKG).",
+  ],
+  [
+    "status tsunami resmi",
+    () => ({ tsunami: official("SIAGA") }),
+    "BMKG menetapkan status SIAGA tsunami untuk wilayah Pangandaran.",
+  ],
+  [
+    "gempa dirasakan dan status tsunami resmi lebih rendah",
+    () => ({ tsunami: official("WASPADA"), earthquakes: [quake("III Parigi", 1, 5.4)] }),
+    "Gempa M5.4 dirasakan di sekitar Desa Cibenda. BMKG menetapkan status WASPADA tsunami untuk wilayah Pangandaran.",
+  ],
+];
+
+for (const [name, input, description] of descriptionCases) {
+  test(`Decision Engine: deskripsi singkat, ${name}`, () => {
+    assert.equal(evaluate(input()).description, description);
+  });
+}

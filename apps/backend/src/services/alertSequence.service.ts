@@ -38,7 +38,7 @@ const isDuplicateWithoutSequence = (result: DecisionResult, latest: AlertRecord 
  * sebelumnya berlaku. Penurunan level karena gempa penentu berakhir terjadi tepat
  * saat alert tersebut berakhir, sehingga tidak dianggap rentetan baru.
  */
-const continuesSequence = (result: DecisionResult, latest: AlertRecord): boolean =>
+export const continuesSequence = (result: DecisionResult, latest: AlertRecord): boolean =>
   !!latest.episodeStartedAt &&
   !!result.sequence &&
   new Date(result.sequence.startedAt).getTime() <=

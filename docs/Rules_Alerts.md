@@ -43,7 +43,9 @@ Open-Meteo hanya dipakai untuk informasi cuaca dan tidak memengaruhi level kesia
 Gempa dianggap relevan untuk Desa Cibenda bila memenuhi salah satu syarat berikut:
 
 1. Episentrum berada dalam `PANGANDARAN_RADIUS_KM` (default 100 km).
-2. Field `Dirasakan` menyebut wilayah Cibenda, Parigi, atau Pangandaran, berapa pun jaraknya. Pencocokan dilakukan per nama wilayah, sehingga "Kecamatan Parigi" terhitung tetapi "Parigi Moutong" tidak.
+2. Field `Dirasakan` menyebut wilayah Cibenda atau Pangandaran, berapa pun jaraknya.
+
+Gempa dianggap dirasakan di sekitar desa bila `Dirasakan` menyebut Cibenda atau Pangandaran berapa pun jaraknya, atau menyebut Parigi dengan episentrum dalam `PANGANDARAN_RADIUS_KM`. Pencocokan dilakukan per nama wilayah, sehingga "Kecamatan Parigi" terhitung tetapi "Parigi Moutong" tidak. BMKG juga menulis "Parigi" untuk Parigi di Sulawesi Tengah.
 
 Kartu gempa Pangandaran menampilkan gempa relevan terbaru yang berumur paling lama `PANGANDARAN_MAX_AGE_DAYS` (default 7 hari). Batas umur yang sama berlaku untuk titik peta sebaran gempa yang berasal dari `earthquake_records`; titik dari feed BMKG ditampilkan apa adanya. Pin peta dibedakan menurut magnitudo: titik kecil untuk M 3 atau kurang, lingkaran sedang berlabel untuk di atas M 3 sampai di bawah M 7, dan pin bertanda untuk M 7 atau lebih. Pin berdenyut selama masa aktif 24 jam sejak kejadian. Radius adalah filter relevansi, bukan penentu tingkat bahaya. Jarak dihitung dengan rumus Haversine dari koordinat `VILLAGE_LAT` dan `VILLAGE_LON` (default `-7.6838`, `108.5610`) ke episentrum.
 
@@ -56,6 +58,8 @@ Kartu gempa Pangandaran menampilkan gempa relevan terbaru yang berumur paling la
 | Variabel kosong dan data gempa BMKG gagal diambil | `UNKNOWN` | `SIGAP` |
 | Variabel kosong selain kondisi di atas | `NORMAL` | `BMKG` |
 
+Endpoint status tsunami publik menyimpan hasil dalam cache memori selama 60 detik. Scheduler dan alert yang berlaku membaca status tsunami tanpa cache tersebut.
+
 Estimasi otomatis dibatasi sampai `WASPADA`. Status `SIAGA` dan `AWAS` hanya berasal dari `BMKG_TSUNAMI_STATUS`. Status `UNKNOWN` tidak memengaruhi level.
 
 Waktu pembaruan status tsunami mengikuti data sumbernya: saat backend membaca `BMKG_TSUNAMI_STATUS` untuk status resmi, waktu gempa asal untuk estimasi, dan waktu data gempa BMKG terakhir berhasil diambil untuk `NORMAL` dan `UNKNOWN`.
@@ -66,9 +70,12 @@ Hanya teks `Potensi` yang terverifikasi dari feed BMKG yang dikenali:
 |---|---|
 | `Tidak berpotensi tsunami` | `TIDAK_BERPOTENSI` |
 | `Gempa ini dirasakan untuk diteruskan pada masyarakat` | `INFORMASI_DIRASAKAN` |
+| `Potensi tsunami untuk diteruskan pada masyarakat` | `BERPOTENSI` |
 | Teks lain | `TIDAK_DIKENAL`, dicatat ke log |
 
-Teks untuk gempa berpotensi tsunami belum terverifikasi, sehingga estimasi `WASPADA` belum dapat aktif sampai teks tersebut ditambahkan pada `TSUNAMI_POTENTIAL_TEXTS`.
+Pencocokan teks tidak membedakan huruf besar dan kecil, dan spasi berlebih diabaikan.
+
+Teks `Potensi` tidak memuat wilayah ancaman, level per wilayah, maupun berakhirnya peringatan. Estimasi `WASPADA` berlaku selama gempa asalnya masih aktif (24 jam), termasuk setelah BMKG mengakhiri peringatan dini tsunami. Status sebelum 24 jam hanya dapat diubah melalui `BMKG_TSUNAMI_STATUS`.
 
 # 6. Penentuan Level
 
@@ -79,13 +86,26 @@ Level tsunami dan level gempa dievaluasi terpisah, lalu level akhir adalah yang 
 | Tsunami | Status `AWAS` | `RED` |
 | Tsunami | Status `SIAGA` | `ORANGE` |
 | Tsunami | Status `WASPADA` | `YELLOW` |
-| Gempa | Aktif (berumur paling lama 24 jam) dan `Dirasakan` menyebut Cibenda, Parigi, atau Pangandaran | `ORANGE` |
+| Gempa | Aktif (berumur paling lama 24 jam) dan dirasakan di sekitar desa (bagian 4) | `ORANGE` |
 | Gempa | Aktif | `YELLOW` |
 | - | Tidak ada kondisi di atas | `GREEN` |
 
 Level gempa adalah level tertinggi di antara seluruh gempa aktif, sehingga gempa susulan yang lebih kecil tidak menurunkan level selama gempa penentu masih aktif. Deskripsi alert memakai gempa terbesar pada level tersebut.
 
 Bila level keduanya sama, alert memakai sumber dan deskripsi tsunami. Bila level gempa lebih tinggi, alert memakai sumber gempa dan deskripsinya menyertakan deskripsi tsunami.
+
+Deskripsi alert:
+
+| Kondisi | Deskripsi |
+|---|---|
+| Gempa dirasakan (`ORANGE`) | `Gempa M5.4 dirasakan di sekitar Desa Cibenda.` |
+| Gempa tidak dirasakan (`YELLOW`) | `Gempa M5.2 terdeteksi di sekitar Desa Cibenda, belum dilaporkan dirasakan.` |
+| Estimasi tsunami | `Gempa M7.1 berpotensi tsunami (estimasi dari data BMKG).` |
+| Status tsunami resmi | `BMKG menetapkan status SIAGA tsunami untuk wilayah Pangandaran.` |
+| Gempa penentu level juga gempa asal estimasi tsunami | `Gempa M7.1 dirasakan di sekitar Desa Cibenda dan berpotensi tsunami (estimasi dari data BMKG).` |
+| Gempa lebih tinggi dari status tsunami selain kondisi di atas | Deskripsi gempa disusul deskripsi tsunami |
+
+Magnitudo pada deskripsi adalah magnitudo gempa penentu level, atau gempa asal estimasi untuk deskripsi tsunami. Deskripsi status tsunami pada endpoint status tsunami tidak berubah oleh aturan ini.
 
 Magnitudo tidak dipakai sebagai penentu level. Magnitudo hanya dipakai pada aturan notifikasi rentetan gempa (bagian 7).
 
@@ -116,6 +136,8 @@ Revisi magnitudo atau penambahan wilayah `Dirasakan` oleh BMKG pada kejadian yan
 ## 7.2 Database Gagal
 
 Bila alert gagal disimpan, notifikasinya tetap dikirim dan alert tersebut disimpan di memori proses backend. Selama lebih baru dari rekaman terakhir di database, alert di memori menjadi pembanding aturan bagian 7 dan 7.1, sehingga notifikasi tidak terkirim ulang setiap siklus. Pada siklus berikutnya alert disimpan ulang tanpa notifikasi, lalu dihapus dari memori setelah berhasil tersimpan. Memori ini hilang saat backend dimulai ulang.
+
+Daftar subscriber notifikasi dibaca dari database setiap kali notifikasi dikirim, dan salinannya disimpan di memori proses backend. Salinan pertama dibaca saat backend dimulai. Bila database gagal dibaca, notifikasi dikirim ke salinan terakhir. Bila backend dimulai saat database gagal dan belum pernah berhasil membaca daftar subscriber, notifikasi tidak terkirim.
 
 # 8. Alert yang Berlaku
 
@@ -169,8 +191,8 @@ Gempa penentu level adalah gempa aktif dengan magnitudo terbesar pada level aler
 - Admin dapat mengirim notifikasi manual untuk alert yang berlaku melalui `/api/protected/notifications/dispatch`, dengan isi dan aturan pengiriman yang sama.
 - Simulasi notifikasi (`/api/protected/notifications/simulate`, khusus admin) hanya berjalan bila `NOTIFICATION_SIMULATION_ENABLED=true`, yang ditolak `sigap.sh` pada mode production (ADR-056). Judulnya `[SIMULASI] Uji Coba Notifikasi Gempa Pangandaran`, jeda antar-simulasi 60 detik, dan penanda tray `sigap-simulasi` sehingga tidak menggantikan peringatan di perangkat. Simulasi tidak mengubah alert, tidak dikirim ke SID, dicatat dengan `triggered_by` `MANUAL_SIMULATION`, dan tidak dihitung sebagai notifikasi terakhir untuk notifikasi kembali aman.
 - Web Push dikirim paling banyak 50 bersamaan, dengan batas waktu 10 detik per pengiriman.
-- Subscription yang dibalas 404 atau 410 oleh layanan push dihapus. Subscription yang dibalas 400 atau 403 dihapus bila ada pengiriman lain yang berhasil pada dispatch yang sama.
-- Setiap pengiriman dicatat pada tabel `notification_logs`. `alert_id` kosong untuk notifikasi kembali aman dan alert yang gagal disimpan.
+- Subscription yang dibalas 404 atau 410 oleh layanan push dihapus. Subscription yang dibalas 400 atau 403 dihapus bila ada pengiriman lain yang berhasil pada dispatch yang sama. Subscription tersebut juga dibuang dari salinan daftar subscriber (bagian 7.2), termasuk bila penghapusan di database gagal.
+- Setiap pengiriman dicatat pada tabel `notification_logs`. `alert_id` kosong untuk notifikasi kembali aman dan alert yang gagal disimpan. Pengiriman saat database gagal tidak tercatat.
 - Selama `BMKG_TSUNAMI_STATUS` terisi selain `NORMAL`, alert baru dan notifikasi terbit setiap 24 jam.
 
 ## 10.1 Peringatan ke SIDUTama
@@ -186,7 +208,7 @@ Bila integrasi SID aktif, scheduler meneruskan setiap keputusan alert ke SIDUTam
 
 | Field | Nilai |
 |---|---|
-| `external_id` | `gempa-<awal rentetan>` untuk gempa, `tsunami-<waktu kejadian>` untuk tsunami; tetap selama kejadian yang sama |
+| `external_id` | `gempa-<awal rentetan>` untuk rentetan gempa baru, `tsunami-<waktu gempa asal>` untuk estimasi tsunami, `tsunami-<waktu terbit>` untuk status tsunami resmi. Rentetan yang berlanjut (bagian 7.1), termasuk saat level turun, memakai id yang sama. Disimpan pada kolom `sid_external_id` |
 | `type` | `tsunami` untuk status tsunami resmi dan estimasi tsunami, `gempa` untuk lainnya |
 | `level` | `YELLOW`, `ORANGE`, `RED` menjadi `waspada`, `siaga`, `awas` |
 | `title`, `message` | Judul dan isi notifikasi Web Push untuk alert yang sama |
@@ -196,8 +218,8 @@ Bila integrasi SID aktif, scheduler meneruskan setiap keputusan alert ke SIDUTam
 
 - SID mengirim notifikasi hanya untuk peringatan baru dan kenaikan level. Kenaikan magnitudo pada level yang sama dan kembali aman tidak menghasilkan notifikasi di SID.
 - Notifikasi manual admin, simulasi notifikasi, dan `simulate:alert` tidak dikirim ke SID.
-- Pengiriman yang gagal diulang setelah 30 detik, 2 menit, dan 5 menit dengan timeout 10 detik. Respons 401, 403, dan 422 tidak diulang, 404 pada `/end` dianggap selesai, dan 429 diulang setelah `Retry-After`.
-- Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, peringatan yang belum diakhiri berhenti tampil di SID saat `expires_at` habis.
+- Pengiriman yang gagal diulang setelah 30 detik, 2 menit, dan 5 menit dengan timeout 10 detik. Respons 401, 403, dan 422 tidak diulang, 404 pada `/end` dianggap selesai, dan 429 diulang setelah `Retry-After`. `/end` yang masih gagal setelah percobaan terakhir diantrekan lagi pada siklus aman terkonfirmasi berikutnya.
+- Antrean dan daftar peringatan aktif disimpan di memori proses backend. Setelah backend dimulai ulang, termasuk setelah `BMKG_TSUNAMI_STATUS` diubah, daftar aktif dibangun ulang dari `sid_external_id` alert yang dibuat atau diperpanjang dalam 24 jam terakhir pada siklus aman terkonfirmasi pertama, sehingga peringatannya tetap diakhiri (ADR-058, ADR-060). Alert yang belum tersimpan ke database saat backend dimulai ulang dan antrean yang belum terkirim tidak ikut dibangun ulang; peringatannya berhenti tampil di SID saat `expires_at` habis.
 
 # 11. Parameter Konfigurasi
 

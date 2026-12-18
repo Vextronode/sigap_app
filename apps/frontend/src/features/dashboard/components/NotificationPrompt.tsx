@@ -14,11 +14,14 @@ export const NotificationPrompt = () => {
     needsIosInstall,
     permission,
     isSubscribed,
+    needsServerRetry,
     loading,
     error,
     subscribe,
     unsubscribe,
   } = usePushNotification();
+  // Subscription ada di browser tetapi belum diterima server: tidak ditampilkan sebagai aktif.
+  const isActive = isSubscribed && !needsServerRetry;
 
   if (!supported) return null;
 
@@ -53,7 +56,9 @@ export const NotificationPrompt = () => {
       <div
         className={cn(
           "w-full max-w-sm sm:max-w-md inline-flex items-center justify-between gap-1.5 sm:gap-3.5 px-2 py-1 sm:px-4 sm:py-2 rounded-full border shadow-2xs backdrop-blur-md transition-all box-border min-w-0",
-          isSubscribed
+          needsServerRetry
+            ? "bg-amber-50/95 dark:bg-amber-950/60 border-amber-300/90 dark:border-amber-700/80 text-amber-900 dark:text-amber-100"
+            : isActive
             ? "bg-emerald-50/95 dark:bg-emerald-950/60 border-emerald-300/90 dark:border-emerald-700/80 text-emerald-900 dark:text-emerald-100 shadow-emerald-500/10"
             : "bg-white/95 dark:bg-slate-900/95 border-slate-200/90 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800/80 shadow-xs"
         )}
@@ -63,12 +68,14 @@ export const NotificationPrompt = () => {
           <div
             className={cn(
               "flex h-6 w-6 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full border shadow-2xs transition-colors",
-              isSubscribed
+              needsServerRetry
+                ? "bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300 border-amber-300 dark:border-amber-800"
+                : isActive
                 ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
                 : "bg-blue-50 text-blue-600 dark:bg-blue-950/80 dark:text-blue-400 border-blue-100 dark:border-blue-900/60"
             )}
           >
-            {isSubscribed ? (
+            {isActive ? (
               <BellRing className="h-3 w-3 sm:h-4 sm:w-4" aria-hidden="true" />
             ) : (
               <Bell className="h-3 w-3 sm:h-4 sm:w-4" aria-hidden="true" />
@@ -78,7 +85,7 @@ export const NotificationPrompt = () => {
           {/* Teks Judul dan Deskripsi */}
           <div className="flex flex-col min-w-0 flex-1 text-left">
             <div className="flex items-center gap-1 min-w-0">
-              {isSubscribed && (
+              {isActive && (
                 <span className="relative flex h-1.5 w-1.5 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
@@ -87,19 +94,27 @@ export const NotificationPrompt = () => {
               <span
                 className={cn(
                   "text-[10px] sm:text-[12.5px] font-bold leading-tight",
-                  isSubscribed
+                  needsServerRetry
+                    ? "text-amber-800 dark:text-amber-300"
+                    : isActive
                     ? "text-emerald-800 dark:text-emerald-300"
                     : "text-slate-900 dark:text-slate-100"
                 )}
               >
-                {isSubscribed ? "Notifikasi Gempa Bumi Aktif" : "Aktifkan Notifikasi Gempa Bumi"}
+                {needsServerRetry
+                  ? "Notifikasi belum terdaftar di server"
+                  : isActive
+                  ? "Notifikasi Gempa Bumi Aktif"
+                  : "Aktifkan Notifikasi Gempa Bumi"}
               </span>
             </div>
 
             <span
               className={cn(
                 "text-[8px] sm:text-[10.5px] font-medium leading-tight mt-0.5",
-                isSubscribed
+                needsServerRetry
+                  ? "text-amber-700/80 dark:text-amber-400/80"
+                  : isActive
                   ? "text-emerald-700/80 dark:text-emerald-400/80"
                   : "text-slate-500 dark:text-slate-400"
               )}
@@ -112,16 +127,18 @@ export const NotificationPrompt = () => {
         {/* Tombol Aksi: Aktifkan / Matikan */}
         <button
           type="button"
-          onClick={isSubscribed ? unsubscribe : subscribe}
+          onClick={isActive ? unsubscribe : subscribe}
           disabled={loading}
           className={cn(
             "shrink-0 rounded-full font-bold transition-all disabled:opacity-60 cursor-pointer active:scale-95 text-[9.5px] sm:text-xs",
-            isSubscribed
+            needsServerRetry
+              ? "px-2.5 py-0.5 sm:px-3.5 sm:py-1.5 text-white bg-amber-700 hover:bg-amber-800 shadow-2xs"
+              : isActive
               ? "px-2 py-0.5 sm:px-3 sm:py-1 font-semibold text-emerald-800 hover:text-rose-600 dark:text-emerald-300 dark:hover:text-rose-400 bg-emerald-100/70 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-emerald-300/80 dark:border-emerald-700"
               : "px-2.5 py-0.5 sm:px-3.5 sm:py-1.5 text-white bg-blue-600 hover:bg-blue-700 shadow-2xs"
           )}
         >
-          {loading ? "..." : isSubscribed ? "Matikan" : "Aktifkan"}
+          {loading ? "..." : needsServerRetry ? "Coba lagi" : isActive ? "Matikan" : "Aktifkan"}
         </button>
       </div>
 

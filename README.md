@@ -50,7 +50,7 @@ Port yang hanya diakses reverse proxy di server dan tidak diekspos ke publik:
 
 Ketentuan:
 - Port host diatur lewat `SIGAP_HTTP_BIND` dan `SIGAP_HTTP_PORT` di `deploy/compose.env` (default `8200`). Port harus unik per sistem di server bersama: **hindari 8000, 8080 (CibendaMart) dan 8100 (SID)**.
-- Backend butuh akses keluar (HTTPS) ke `api.bmkg.go.id`, `data.bmkg.go.id`, `api.open-meteo.com`, dan layanan push browser (mis. `fcm.googleapis.com`, `updates.push.services.mozilla.com`).
+- Backend butuh akses keluar (HTTPS) ke `api.bmkg.go.id`, `www.bmkg.go.id`, `api.open-meteo.com`, dan layanan push browser (mis. `fcm.googleapis.com`, `updates.push.services.mozilla.com`).
 - Backend hanya boleh berjalan **1 replika**: scheduler, rate limiter, dan cache masih in-memory.
 
 ---
@@ -134,7 +134,7 @@ Prasyarat: Docker Engine dengan Docker Compose ≥ 2.20, git, dan curl.
 
 | Perintah | Fungsi |
 |---|---|
-| `deploy <tag> [--migrate] [--no-build]` | Build dan jalankan tag baru; otomatis kembali ke tag sebelumnya bila smoke test gagal |
+| `deploy <tag> [--migrate] [--no-build]` | Build dan jalankan tag baru; otomatis kembali ke tag sebelumnya bila smoke test gagal. Deploy ulang tag yang sedang berjalan menyimpan image lama sebagai `<tag>-sebelum` dan kembali ke image itu bila smoke test gagal |
 | `up [--db local\|external]` | Jalankan stack dengan tag aktif (ditolak bila ada migrasi pending) |
 | `down` / `restart [service]` | Hentikan (volume data tetap) / restart stack |
 | `logs [service]` / `status` | Ikuti log / lihat tag aktif, status container, dan riwayat deploy |

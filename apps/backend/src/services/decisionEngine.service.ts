@@ -11,7 +11,7 @@
  */
 
 import { AlertLevel } from "../../generated/prisma/enums.js";
-import { ALERT_ACTIVE_MAX_AGE_MS } from "../config/alertRules.js";
+import { ALERT_ACTIVE_MAX_AGE_MS, ESTIMATED_TSUNAMI_SOURCE } from "../config/alertRules.js";
 import { isFeltNearVillage } from "../utils/bmkgEarthquake.util.js";
 import type { EarthquakeInfo } from "../types/earthquake.types.js";
 import type { DecisionInput, DecisionResult, TsunamiStatus } from "../types/alert.types.js";
@@ -25,12 +25,38 @@ export const LEVEL_RANK: Record<AlertLevel, number> = {
 
 const eventTimeMs = (earthquake: EarthquakeInfo) => new Date(earthquake.updatedAt).getTime();
 
+const ESTIMATE_SUFFIX = "berpotensi tsunami (estimasi dari data BMKG)";
+
+/** Gempa asal estimasi tsunami, dicocokkan dari waktu kejadian. */
+const findEstimateOrigin = (
+  tsunami: DecisionInput["tsunami"],
+  earthquakes: DecisionInput["earthquakes"]
+): EarthquakeInfo | null =>
+  tsunami?.source === ESTIMATED_TSUNAMI_SOURCE && tsunami.eventTime
+    ? (earthquakes ?? []).find((earthquake) => earthquake.updatedAt === tsunami.eventTime) ?? null
+    : null;
+
+/** Deskripsi singkat status tsunami untuk alert, push, dan SID. */
+const describeTsunami = (
+  tsunami: NonNullable<DecisionInput["tsunami"]>,
+  origin: EarthquakeInfo | null
+): string => {
+  if (tsunami.source !== ESTIMATED_TSUNAMI_SOURCE) {
+    return `BMKG menetapkan status ${tsunami.status} tsunami untuk wilayah Pangandaran.`;
+  }
+  const subject = origin ? `Gempa M${origin.magnitude}` : "Gempa";
+  return `${subject} ${ESTIMATE_SUFFIX}.`;
+};
+
 /**
  * Status tsunami (resmi InaTEWS via override manual, ATAU estimasi
  * SIGAP dari data gempa — lihat BmkgService.getTsunamiStatus()).
  */
 // UNKNOWN tidak menaikkan level; ketersediaan data ditangani getCurrentAlert (ADR-043).
-const evaluateTsunami = (tsunami: DecisionInput["tsunami"]): DecisionResult | null => {
+const evaluateTsunami = (
+  tsunami: DecisionInput["tsunami"],
+  origin: EarthquakeInfo | null
+): DecisionResult | null => {
   if (!tsunami || tsunami.status === "NORMAL" || tsunami.status === "UNKNOWN") return null;
 
   const tsunamiLevelMap: Record<Exclude<TsunamiStatus, "NORMAL" | "UNKNOWN">, AlertLevel> = {
@@ -42,7 +68,7 @@ const evaluateTsunami = (tsunami: DecisionInput["tsunami"]): DecisionResult | nu
   return {
     level: tsunamiLevelMap[tsunami.status],
     source: tsunami.source,
-    description: tsunami.description,
+    description: describeTsunami(tsunami, origin),
     ...(tsunami.eventTime ? { sourceEventTime: tsunami.eventTime } : {}),
   };
 };
@@ -51,20 +77,22 @@ const evaluateTsunami = (tsunami: DecisionInput["tsunami"]): DecisionResult | nu
 const assessEarthquake = (earthquake: EarthquakeInfo): AlertLevel | null => {
   const ageMs = Date.now() - eventTimeMs(earthquake);
   if (!(ageMs <= ALERT_ACTIVE_MAX_AGE_MS)) return null;
-  return isFeltNearVillage(earthquake.feltAreas) ? AlertLevel.ORANGE : AlertLevel.YELLOW;
+  return isFeltNearVillage(earthquake) ? AlertLevel.ORANGE : AlertLevel.YELLOW;
 };
 
 const describeEarthquake = (earthquake: EarthquakeInfo, level: AlertLevel): string =>
   level === AlertLevel.ORANGE
-    ? `Gempa M${earthquake.magnitude} dirasakan warga di sekitar Desa Cibenda (${earthquake.felt}).`
-    : `Gempa M${earthquake.magnitude} terdeteksi dalam radius pemantauan Desa Cibenda, namun belum ada laporan dirasakan warga. Tetap pantau informasi resmi BMKG.`;
+    ? `Gempa M${earthquake.magnitude} dirasakan di sekitar Desa Cibenda.`
+    : `Gempa M${earthquake.magnitude} terdeteksi di sekitar Desa Cibenda, belum dilaporkan dirasakan.`;
 
 /**
  * Rentetan gempa: level tertinggi di antara gempa aktif. Deskripsi memakai gempa
  * terbesar pada level tersebut; masa aktif memakai kejadian terbaru pada level itu,
  * sehingga gempa susulan dengan level sama memperpanjang alert.
  */
-const evaluateEarthquakes = (earthquakes: DecisionInput["earthquakes"]): DecisionResult | null => {
+const evaluateEarthquakes = (
+  earthquakes: DecisionInput["earthquakes"]
+): { result: DecisionResult; determining: EarthquakeInfo } | null => {
   const active = (earthquakes ?? [])
     .map((event) => ({ event, level: assessEarthquake(event) }))
     .filter((item): item is { event: EarthquakeInfo; level: AlertLevel } => item.level !== null);
@@ -86,15 +114,18 @@ const evaluateEarthquakes = (earthquakes: DecisionInput["earthquakes"]): Decisio
   const startedAt = Math.min(...active.map((item) => eventTimeMs(item.event)));
 
   return {
-    level: latestAtTop.level,
-    source: "BMKG",
-    description: describeEarthquake(largestAtTop.event, largestAtTop.level),
-    sequence: {
-      eventTime: latestAtTop.event.updatedAt,
-      levelMaxMagnitude: largestAtTop.event.magnitude,
-      startedAt: new Date(startedAt).toISOString(),
-      eventCount: active.length,
-      maxMagnitude: Math.max(...active.map((item) => item.event.magnitude)),
+    determining: largestAtTop.event,
+    result: {
+      level: latestAtTop.level,
+      source: "BMKG",
+      description: describeEarthquake(largestAtTop.event, largestAtTop.level),
+      sequence: {
+        eventTime: latestAtTop.event.updatedAt,
+        levelMaxMagnitude: largestAtTop.event.magnitude,
+        startedAt: new Date(startedAt).toISOString(),
+        eventCount: active.length,
+        maxMagnitude: Math.max(...active.map((item) => item.event.magnitude)),
+      },
     },
   };
 };
@@ -103,17 +134,21 @@ export class DecisionEngineService {
   /**
    * Level akhir = level tertinggi antara tsunami dan gempa (ADR-040).
    * Bila sama tinggi, status tsunami yang dipakai. Bila gempa lebih tinggi,
-   * informasi tsunami tetap disertakan pada deskripsi.
+   * informasi tsunami tetap disertakan pada deskripsi; bila gempa penentu juga
+   * gempa asal estimasi, keduanya digabung dalam satu kalimat.
    */
   static evaluate(input: DecisionInput): DecisionResult {
-    const tsunami = evaluateTsunami(input.tsunami);
-    const earthquake = evaluateEarthquakes(input.earthquakes);
+    const origin = findEstimateOrigin(input.tsunami, input.earthquakes);
+    const tsunami = evaluateTsunami(input.tsunami, origin);
+    const evaluated = evaluateEarthquakes(input.earthquakes);
+    const earthquake = evaluated?.result ?? null;
 
-    if (tsunami && earthquake && LEVEL_RANK[earthquake.level] > LEVEL_RANK[tsunami.level]) {
-      return {
-        ...earthquake,
-        description: `${earthquake.description} ${tsunami.description}`,
-      };
+    if (tsunami && evaluated && earthquake && LEVEL_RANK[earthquake.level] > LEVEL_RANK[tsunami.level]) {
+      const description =
+        origin === evaluated.determining
+          ? `${earthquake.description.replace(/\.$/, "")} dan ${ESTIMATE_SUFFIX}.`
+          : `${earthquake.description} ${tsunami.description}`;
+      return { ...earthquake, description };
     }
 
     const result = tsunami ?? earthquake;

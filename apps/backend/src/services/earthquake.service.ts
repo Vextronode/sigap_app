@@ -16,7 +16,7 @@ import {
   parseBmkgDateTime,
   parseFeltAreas,
 } from "../utils/bmkgEarthquake.util.js";
-import { ALERT_ACTIVE_MAX_AGE_MS } from "../config/alertRules.js";
+import { ALERT_ACTIVE_MAX_AGE_MS, PANGANDARAN_RADIUS_KM } from "../config/alertRules.js";
 import type {
   BmkgAutogempaResponse,
   BmkgEarthquakeItem,
@@ -25,19 +25,16 @@ import type {
 } from "../types/earthquake.types.js";
 import type { EarthquakeRecord } from "../../generated/prisma/client.js";
 
-const BMKG_AUTOGEMPA_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json";
-const BMKG_GEMPA_TERKINI_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/gempaterkini.json";
-const BMKG_GEMPA_DIRASAKAN_URL =
-  "https://data.bmkg.go.id/DataMKG/TEWS/gempadirasakan.json";
+// Sejak Desember 2026 data.bmkg.go.id/DataMKG/TEWS/*.json dialihkan BMKG (301) ke alamat ini.
+const BMKG_AUTOGEMPA_URL = "https://www.bmkg.go.id/publik/gempa";
+const BMKG_GEMPA_TERKINI_URL = "https://www.bmkg.go.id/publik/gempa/m5";
+const BMKG_GEMPA_DIRASAKAN_URL = "https://www.bmkg.go.id/publik/gempa/dirasakan";
 const SHAKEMAP_BASE_URL = "https://data.bmkg.go.id/DataMKG/TEWS/";
 
 const EARTHQUAKE_CACHE_TTL_MS = Number(
   process.env.EARTHQUAKE_CACHE_TTL_MS ?? 30000,
 );
 
-const PANGANDARAN_RADIUS_KM = Number(process.env.PANGANDARAN_RADIUS_KM ?? 100);
 const WEST_JAVA_RADIUS_KM = Number(process.env.WEST_JAVA_RADIUS_KM ?? 350);
 
 // Batas umur gempa yang masih dianggap "relevan" untuk ditampilkan di card
@@ -133,12 +130,12 @@ const isPresent = <T>(value: T | null): value is T => value !== null;
 
 /**
  * Gempa relevan untuk Desa Cibenda: episenter dalam PANGANDARAN_RADIUS_KM, atau
- * dirasakan di wilayah kata kunci desa berapa pun jaraknya (ADR-046).
+ * dirasakan di Cibenda atau Pangandaran berapa pun jaraknya (ADR-046, ADR-062).
  */
 const isRelevantToVillage = (earthquake: EarthquakeInfo): boolean =>
   (Number.isFinite(earthquake.distanceToVillage) &&
     earthquake.distanceToVillage <= PANGANDARAN_RADIUS_KM) ||
-  isFeltNearVillage(earthquake.feltAreas);
+  isFeltNearVillage(earthquake);
 
 /** true bila data live berbeda dari rekaman tersimpan sehingga perlu disimpan ulang. */
 const differsFromRecord = (live: EarthquakeInfo, stored: EarthquakeInfo | undefined): boolean =>

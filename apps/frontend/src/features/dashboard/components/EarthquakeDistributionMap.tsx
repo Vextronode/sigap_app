@@ -520,19 +520,19 @@ export const EarthquakeDistributionMap: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Tautan Shakemap, hanya bila gambar tersedia */}
+                    {/* Tautan ke situs BMKG, hanya untuk gempa yang memiliki shakemap */}
                     {quake.shakemap && (
                       <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
                         <a
-                          href={quake.shakemap}
+                          href="https://www.bmkg.go.id/gempabumi/gempabumi-realtime"
                           target="_blank"
                           rel="noopener noreferrer"
                           className="group inline-flex items-center justify-between w-full px-3 py-2 bg-blue-50/90 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/70 rounded-xl text-xs font-bold transition-all border border-blue-200/80 dark:border-blue-900/60 cursor-pointer shadow-2xs"
-                          title="Buka gambar shakemap ukuran penuh di tab baru"
+                          title="Buka data gempa di situs resmi BMKG"
                         >
                           <span className="flex items-center gap-2 text-sigap-primary dark:text-blue-400 font-bold">
                             <MapPin size={15} className="text-sigap-primary dark:text-blue-400 shrink-0" />
-                            Lihat Peta Shakemap BMKG
+                            Lihat di situs BMKG
                           </span>
                           <ExternalLink
                             size={13}
