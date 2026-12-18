@@ -80,6 +80,7 @@ const record = (date: Date, felt: string): StoredRecord => ({
 const atSecond = (date: Date) => new Date(Math.floor(date.getTime() / 1000) * 1000);
 const live = atSecond(hoursAgo(1));
 const sulawesi = atSecond(hoursAgo(2));
+const poso = atSecond(hoursAgo(3));
 
 beforeEach(() => {
   state.upserts = [];
@@ -92,6 +93,8 @@ beforeEach(() => {
         gempa: [
           item(live, { Dirasakan: "III Pangandaran" }),
           item(sulawesi, { Coordinates: "-0.50,120.10", Dirasakan: "III Parigi Moutong" }),
+          // 15 Des 2026: 68 km barat laut Poso, ditulis BMKG "II-III Parigi".
+          item(poso, { Coordinates: "-0.95,120.34", Dirasakan: "II-III Parigi" }),
         ],
       },
     },
@@ -106,6 +109,7 @@ test("gempa aktif menggabungkan data live dan earthquake_records 24 jam", async 
   assert.ok(times.includes(live.toISOString()));
   assert.ok(times.includes(state.records[0].eventTime));
   assert.ok(!times.includes(sulawesi.toISOString()), "gempa Parigi Moutong tidak relevan");
+  assert.ok(!times.includes(poso.toISOString()), "gempa Poso yang dirasakan di Parigi Sulteng tidak relevan");
 
   const merged = events.find((event) => event.updatedAt === live.toISOString());
   assert.equal(merged?.felt, "III Pangandaran");

@@ -3,6 +3,9 @@ import type { TsunamiPotential } from "../types/earthquake.types.js";
 /** Masa aktif alert dan gempa terhadap level: 24 jam. */
 export const ALERT_ACTIVE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+/** Radius relevansi gempa untuk Desa Cibenda (km), dihitung dari episenter. */
+export const PANGANDARAN_RADIUS_KM = Number(process.env.PANGANDARAN_RADIUS_KM ?? 100);
+
 /** Sumber alert yang berasal dari status tsunami resmi (BMKG_TSUNAMI_STATUS). */
 export const OFFICIAL_TSUNAMI_SOURCE = "BMKG InaTEWS";
 
@@ -27,7 +30,12 @@ export const ALERT_RULES = {
    * standar yang sudah dilaporkan BMKG per lokasi, bukan angka tebakan tim.
    */
   earthquake: {
-    feltAreaKeywords: ["Cibenda", "Parigi", "Pangandaran"],
+    feltAreaKeywords: ["Cibenda", "Pangandaran"],
+    /**
+     * BMKG juga menulis "Parigi" untuk Parigi di Sulawesi Tengah, sehingga kata
+     * kunci ini hanya dihitung bila episenter dalam PANGANDARAN_RADIUS_KM (ADR-062).
+     */
+    feltAreaKeywordsWithinRadius: ["Parigi"],
   },
 
   /**

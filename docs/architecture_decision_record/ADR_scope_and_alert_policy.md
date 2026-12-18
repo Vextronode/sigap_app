@@ -604,3 +604,30 @@ Deskripsi alert diperpendek di backend menjadi satu kalimat per sumber, diawali 
 - Deskripsi alert tidak lagi memuat daftar wilayah dirasakan, sehingga revisi wilayah dirasakan oleh BMKG pada gempa yang sama tidak mengubah alert.
 - Deskripsi alert status tsunami resmi berubah teks, sehingga status resmi yang sedang berlaku saat pembaruan diterapkan diterbitkan ulang satu kali.
 - Melanjutkan ADR-046.
+
+---
+
+## ADR-062: Kata Kunci Dirasakan Parigi Dibatasi Radius Relevansi
+
+### Latar Belakang Keputusan
+ADR-046 menghitung gempa sebagai dirasakan di sekitar Desa Cibenda bila field `Dirasakan` BMKG menyebut Cibenda, Parigi, atau Pangandaran berapa pun jaraknya, dicocokkan per nama wilayah. Field `Dirasakan` berupa teks nama wilayah tanpa kode provinsi atau kabupaten. BMKG menulis "Parigi" untuk Kecamatan Parigi, Pangandaran (gempa 7 Juni 2026, 81 km barat daya Pangandaran, "II Parigi") dan untuk Parigi di Sulawesi Tengah (gempa 15 Desember 2026, 68 km barat laut Poso, "II-III Parigi"). Gempa Poso tersebut terbaca sebagai gempa Pangandaran dan memperpanjang alert `ORANGE`. Sejak ADR-061, gempa Sulawesi Tengah yang berpotensi tsunami dan dirasakan di "Parigi" juga akan menghasilkan estimasi tsunami `WASPADA`.
+
+### Alternatif yang Dipertimbangkan
+1. "Parigi" hanya dihitung bila daftar `Dirasakan` yang sama juga menyebut Cibenda atau Pangandaran, atau episentrum dalam `PANGANDARAN_RADIUS_KM`.
+2. "Parigi" hanya dihitung bila daftar `Dirasakan` yang sama juga menyebut Cibenda atau Pangandaran.
+3. "Parigi" hanya dihitung bila episentrum dalam `WEST_JAVA_RADIUS_KM`.
+4. Kata kunci "Parigi" dihapus.
+
+### Keputusan yang Dipilih
+Opsi 1. Cibenda dan Pangandaran tetap dihitung berapa pun jaraknya. "Parigi" dihitung bila episentrum dalam `PANGANDARAN_RADIUS_KM`. Bila daftar yang sama menyebut Cibenda atau Pangandaran, gempa sudah terhitung lewat kata kunci tersebut.
+
+### Alasan Pemilihan
+- Satu-satunya data BMKG yang membedakan kedua Parigi adalah lokasi episentrum.
+- `PANGANDARAN_RADIUS_KM` sudah menjadi radius relevansi desa, sehingga tidak ada ambang baru.
+- Opsi 2 menurunkan gempa 7 Juni 2026 yang dirasakan di Kecamatan Parigi menjadi `YELLOW`. Opsi 3 memakai radius yang ditetapkan untuk kartu Jawa Barat. Opsi 4 menghilangkan kata kunci kecamatan desa.
+
+### Dampak Terhadap Sistem
+- Gempa di luar `PANGANDARAN_RADIUS_KM` yang hanya dilaporkan dirasakan di "Parigi" tidak relevan untuk desa, tidak tampil di kartu gempa Pangandaran, dan tidak menentukan level maupun estimasi tsunami.
+- Gempa yang sudah tersimpan di `earthquake_records` dinilai ulang saat dibaca; tidak ada perubahan data.
+- `PANGANDARAN_RADIUS_KM` dibaca dari konfigurasi aturan alert dan dipakai bersama oleh filter relevansi dan penentuan dirasakan.
+- Mengubah sebagian ADR-046.

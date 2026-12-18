@@ -77,7 +77,7 @@ const evaluateTsunami = (
 const assessEarthquake = (earthquake: EarthquakeInfo): AlertLevel | null => {
   const ageMs = Date.now() - eventTimeMs(earthquake);
   if (!(ageMs <= ALERT_ACTIVE_MAX_AGE_MS)) return null;
-  return isFeltNearVillage(earthquake.feltAreas) ? AlertLevel.ORANGE : AlertLevel.YELLOW;
+  return isFeltNearVillage(earthquake) ? AlertLevel.ORANGE : AlertLevel.YELLOW;
 };
 
 const describeEarthquake = (earthquake: EarthquakeInfo, level: AlertLevel): string =>
