@@ -48,7 +48,7 @@ Implementasi memakai `express-rate-limit` dengan penyimpanan memori (ADR-039, AD
 - Logout mencabut `jti` token melalui `revoked_tokens`.
 - Menonaktifkan akun, mengubah role, reset password, dan ganti password sendiri mencabut seluruh sesi akun melalui `users.token_version`.
 - CORS memakai whitelist `ALLOWED_ORIGINS`; origin localhost hanya diizinkan di luar production.
-- Header keamanan API memakai helmet; header SPA diatur Caddy.
+- Header keamanan API memakai helmet; header SPA diatur Caddy, termasuk `Content-Security-Policy-Report-Only` (ADR-064).
 - `TRUST_PROXY` menentukan hop proxy yang dipercaya; nilai `true` ditolak.
 - Validasi environment berjalan saat startup dan gagal cepat tanpa menampilkan nilai secret.
 - Endpoint subscribe menerima endpoint HTTPS pada host push gateway yang diizinkan.

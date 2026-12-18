@@ -246,3 +246,47 @@ Limiter berlaku untuk subscribe dan unsubscribe dengan satu penghitung, dan tida
 - `rateLimit.middleware.ts` memiliki `subscriptionRateLimiter`; request subscribe dan unsubscribe juga tetap dihitung limiter umum.
 - Penghitung tersimpan di memori proses; backend tetap satu replika.
 - Subscription palsu yang lolos validasi bertahan sampai dispatch berikutnya.
+
+## ADR-064: Content-Security-Policy SPA Dimulai dengan Mode Report-Only
+
+### Latar Belakang Keputusan
+Caddy menyajikan SPA dengan `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, dan `Permissions-Policy`, tetapi tanpa Content-Security-Policy. Frontend tidak memakai `innerHTML`, `dangerouslySetInnerHTML`, atau `eval`, sehingga belum ada jalur XSS yang diketahui. Token admin tersimpan di `localStorage`, sehingga XSS yang muncul kemudian dapat membaca token tersebut. Policy yang terlalu ketat dapat memutus peta, gambar BMKG, service worker, atau script peringatan browser lama (ADR-057) di production.
+
+### Alternatif yang Dipertimbangkan
+1. Tanpa CSP; mengandalkan tidak adanya sink XSS di kode.
+2. CSP langsung diberlakukan (`Content-Security-Policy`).
+3. CSP mode Report-Only lebih dulu, lalu diberlakukan pada perubahan terpisah.
+
+### Keputusan yang Dipilih
+Opsi 3. Caddy mengirim `Content-Security-Policy-Report-Only` untuk SPA dengan policy:
+
+| Directive | Nilai |
+|---|---|
+| `default-src` | `'self'` |
+| `script-src` | `'self'` dan hash sha256 script peringatan browser lama di `index.html` |
+| `style-src` | `'self' 'unsafe-inline'` |
+| `img-src` | `'self' data: https://data.bmkg.go.id https://ibasemaps-api.arcgis.com` |
+| `font-src` | `'self' data:` |
+| `connect-src` | `'self' https://data.bmkg.go.id https://ibasemaps-api.arcgis.com` |
+| `worker-src` | `'self'` (service worker) |
+| `manifest-src` | `'self'` |
+| `object-src` | `'none'` |
+| `base-uri`, `form-action` | `'self'` |
+| `frame-ancestors` | `'none'` |
+
+Zod di frontend dijalankan dengan `z.config({ jitless: true })` agar tidak mencoba `Function("")`, yang dilarang tanpa `'unsafe-eval'`.
+
+Policy tidak memakai `report-uri` atau `report-to`; pelanggaran terlihat di console browser.
+
+### Alasan Pemilihan
+- Opsi 1 tidak memberi lapisan pertahanan bila XSS muncul di kemudian hari.
+- Opsi 2 berisiko memutus fitur yang tidak tercakup uji lokal, misalnya lapisan peta atau gambar dari origin lain di production.
+- Opsi 3 memperlihatkan pelanggaran di lingkungan nyata tanpa mengubah perilaku halaman.
+- Uji build production dengan policy diberlakukan pada halaman publik dan login admin tidak menghasilkan pelanggaran. Tanpa `'unsafe-inline'` pada `style-src`, style inline yang dipasang bundle frontend diblokir.
+
+### Dampak Terhadap Sistem
+- `deploy/docker/Caddyfile` memiliki header `Content-Security-Policy-Report-Only` pada blok SPA. Respons `/api/*` tetap memakai header dari helmet.
+- `apps/frontend/src/config/zod.ts` diimpor pertama di `main.tsx`.
+- Hash pada `script-src` harus dihitung ulang setiap kali isi script inline di `apps/frontend/index.html` berubah: `printf '%s' "<isi script>" | openssl dgst -sha256 -binary | base64`.
+- Origin baru untuk gambar, data, atau peta harus ditambahkan ke policy.
+- Memberlakukan policy (mengganti nama header menjadi `Content-Security-Policy`) dilakukan pada perubahan terpisah setelah console production bebas pelanggaran.
