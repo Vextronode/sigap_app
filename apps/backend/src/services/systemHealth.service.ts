@@ -1,5 +1,6 @@
 import axios from "axios";
 import { pingDatabase } from "../repositories/health.repository.js";
+import { BMKG_AUTOGEMPA_URL } from "../config/bmkgSource.js";
 import { OPEN_METEO_BASE_URL, OPEN_METEO_COORDINATES } from "./openmeteo.service.js";
 import { DEFAULT_ADM4_CODE } from "./weather.service.js";
 import { SidIntegrationService } from "./sidIntegration.service.js";
@@ -83,7 +84,7 @@ const checkWeather = async (timestamp: string): Promise<ServiceHealthItem> => {
 };
 
 const checkEarthquake = async (timestamp: string): Promise<ServiceHealthItem> => {
-  const latency = await probe("https://www.bmkg.go.id/publik/gempa", 3500);
+  const latency = await probe(BMKG_AUTOGEMPA_URL, 3500);
   return {
     name: "Data Gempa BMKG",
     category: "earthquake",

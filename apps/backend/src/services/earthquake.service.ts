@@ -17,6 +17,12 @@ import {
   parseFeltAreas,
 } from "../utils/bmkgEarthquake.util.js";
 import { ALERT_ACTIVE_MAX_AGE_MS, PANGANDARAN_RADIUS_KM } from "../config/alertRules.js";
+import {
+  BMKG_AUTOGEMPA_URL,
+  BMKG_GEMPA_DIRASAKAN_URL,
+  BMKG_GEMPA_TERKINI_URL,
+  BMKG_SHAKEMAP_BASE_URL,
+} from "../config/bmkgSource.js";
 import type {
   BmkgAutogempaResponse,
   BmkgEarthquakeItem,
@@ -24,12 +30,6 @@ import type {
   EarthquakeInfo,
 } from "../types/earthquake.types.js";
 import type { EarthquakeRecord } from "../../generated/prisma/client.js";
-
-// Sejak Desember 2026 data.bmkg.go.id/DataMKG/TEWS/*.json dialihkan BMKG (301) ke alamat ini.
-const BMKG_AUTOGEMPA_URL = "https://www.bmkg.go.id/publik/gempa";
-const BMKG_GEMPA_TERKINI_URL = "https://www.bmkg.go.id/publik/gempa/m5";
-const BMKG_GEMPA_DIRASAKAN_URL = "https://www.bmkg.go.id/publik/gempa/dirasakan";
-const SHAKEMAP_BASE_URL = "https://data.bmkg.go.id/DataMKG/TEWS/";
 
 const EARTHQUAKE_CACHE_TTL_MS = Number(
   process.env.EARTHQUAKE_CACHE_TTL_MS ?? 30000,
@@ -621,7 +621,7 @@ export class EarthquakeService {
       feltAreas: parseFeltAreas(raw.Dirasakan),
       potential: raw.Potensi ?? "",
       tsunamiPotential: classifyTsunamiPotential(raw.Potensi),
-      shakemap: raw.Shakemap ? `${SHAKEMAP_BASE_URL}${raw.Shakemap}` : "",
+      shakemap: raw.Shakemap ? `${BMKG_SHAKEMAP_BASE_URL}${raw.Shakemap}` : "",
       updatedAt,
     };
   }
